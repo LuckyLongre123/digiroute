@@ -8,7 +8,7 @@ const BASE_URL = rawUrl.startsWith('http') ? rawUrl : `https://${rawUrl}`;
 export const metadata: Metadata = {
   title: 'Terms of Service',
   description:
-    'DigiRoute Terms of Service: age verification (13+), acceptable use for doorway captures, emergency SOS limitations, and our 24-hour doorway photo takedown policy.',
+    'DigiRoute Terms of Service: 13+ eligibility, optional doorway Visual Lock capture rules, link lifecycle and scrypt passcodes, SOS utility limitations, and /contact doorway photo takedown submissions.',
   alternates: {
     canonical: `${BASE_URL}/terms`,
   },
@@ -44,29 +44,28 @@ export default function TermsOfServicePage() {
         </h1>
         <p className="text-muted-foreground text-xs md:text-sm">
           Last updated:{' '}
-          <time dateTime="2026-11-24" className="text-foreground font-semibold">
-            24 November 2026
+          <time dateTime="2026-12-01" className="text-foreground font-semibold">
+            1 December 2026
           </time>
           . Effective immediately for all DigiRoute users and API consumers.
         </p>
       </header>
 
-      {/* Takedown SLA Highlight */}
+      {/* Takedown Highlight */}
       <section className="bg-accent/5 border-accent/40 rounded border p-5 md:p-6">
         <div className="text-accent mb-2 text-xs font-semibold tracking-wider uppercase">
           Doorway Photo Takedown &amp; Resident Protection Policy
         </div>
         <p className="text-foreground text-sm leading-relaxed md:text-base">
-          DigiRoute operates a strict 24-hour takedown guarantee. If an
-          unauthorized doorway photo of your home or property was mapped without
-          your permission, submit a takedown report through our{' '}
+          If an unauthorized doorway photo of your home or property was mapped
+          without your permission, submit a takedown report through our{' '}
           <Link href="/contact" className={accentLinkClass}>
             Contact Form
           </Link>{' '}
-          selecting the &quot;Doorway Photo Takedown&quot; category. Once
-          verified, our compliance team purges the imagery across all CDN caches
-          and database storage within{' '}
-          <strong className="font-semibold">24 business hours</strong>.
+          selecting the &quot;Doorway Photo Takedown&quot; category and
+          providing the address slug or URL. Submissions are logged for
+          administrator review and removed from DigiRoute&apos;s database and
+          Cloudinary media storage upon verification.
         </p>
       </section>
 
@@ -88,6 +87,17 @@ export default function TermsOfServicePage() {
             you are using the platform under the direct supervision and
             authorization of a parent or legal guardian. If you are under 13,
             you may not register for an account or publish micro-addresses.
+            Account registration records your consent to these terms under
+            policy version <code className={codeClass}>v1.0</code>, which you
+            may review or revoke at any time in{' '}
+            <Link href="/dashboard/settings" className={linkClass}>
+              Dashboard &gt; Settings
+            </Link>{' '}
+            as described in our{' '}
+            <Link href="/privacy" className={linkClass}>
+              Privacy Policy
+            </Link>
+            .
           </p>
         </section>
 
@@ -100,7 +110,8 @@ export default function TermsOfServicePage() {
           <p className="text-muted-foreground text-sm leading-relaxed md:text-base">
             The Visual Lock feature is engineered strictly to guide delivery
             couriers, visitors, and emergency responders to legitimate pedestrian
-            entryways. When capturing and publishing doorway photos:
+            entryways. Visual Lock capture is optional and may be skipped during
+            address creation. When capturing and publishing doorway photos:
           </p>
           <ul className="text-muted-foreground marker:text-primary list-disc space-y-2 pl-5 text-sm leading-relaxed md:text-base">
             <li>
@@ -113,11 +124,14 @@ export default function TermsOfServicePage() {
             </li>
             <li>
               <strong className="text-foreground font-semibold">
-                Live Hardware Camera Mandatory:
+                Live Hardware Camera Capture:
               </strong>{' '}
-              All doorway captures must originate from a live device camera
-              session. The creation wizard strictly blocks pre-existing gallery
-              uploads and file pickers to prevent spoofing.
+              When capturing or retaking a doorway photo in the creation wizard
+              or dashboard edit view, DigiRoute provides only live browser
+              hardware camera capture (defaulting to the rear camera with an
+              option to switch to the front camera) and offers no user gallery
+              or file upload picker. Only administrators have an image
+              replacement upload tool for moderation or broken-media repair.
             </li>
             <li>
               <strong className="text-foreground font-semibold">
@@ -131,9 +145,10 @@ export default function TermsOfServicePage() {
               <strong className="text-foreground font-semibold">
                 Zero Tolerance for Abusive Imagery:
               </strong>{' '}
-              Uploading defamatory, obscene, or fraudulent media will result in
-              immediate micro-address revocation and permanent account
-              termination.
+              Uploading defamatory, obscene, or fraudulent media may result in
+              immediate micro-address deactivation (
+              <code className={codeClass}>isActive: false</code>) or permanent
+              removal of the record and associated account.
             </li>
           </ul>
         </section>
@@ -141,14 +156,43 @@ export default function TermsOfServicePage() {
         {/* 3 */}
         <section className="space-y-3">
           <h2 className="text-foreground text-lg font-bold tracking-tight md:text-xl">
-            <span className="text-primary">3.</span> Account Responsibilities
-            &amp; Passcode Security
+            <span className="text-primary">3.</span> Micro-Address Lifecycle,
+            Passcodes &amp; Account Responsibilities
           </h2>
+          <p className="text-muted-foreground text-sm leading-relaxed md:text-base">
+            Guest-created micro-addresses expire automatically (defaulting to{' '}
+            <code className={codeClass}>30m</code>), while signed-in accounts
+            may select <code className={codeClass}>30m</code>,{' '}
+            <code className={codeClass}>1h</code>,{' '}
+            <code className={codeClass}>12h</code>,{' '}
+            <code className={codeClass}>24h</code>,{' '}
+            <code className={codeClass}>7d</code>, a custom date/time in edit
+            view, or permanent (<code className={codeClass}>never</code>).
+            Expired or administrator-deactivated links immediately become
+            unavailable publicly and display{' '}
+            <code className={codeClass}>Address is not available</code>.
+          </p>
           <p className="text-muted-foreground text-sm leading-relaxed md:text-base">
             You are responsible for maintaining the confidentiality of your
             account credentials and any access passcodes you attach to your
-            micro-address cards. DigiRoute cannot recover lost passcodes for
-            private recipient cards. You agree to notify us immediately if you
+            micro-address cards. Passwords and optional passcodes are hashed
+            with <code className={codeClass}>scrypt</code>, and DigiRoute cannot
+            recover lost passcodes for private recipient cards. Passcode
+            protection withholds the doorway photo, entrance pin coordinates,
+            floor, flat, landmark, and routing notes until unlocked, while base
+            map coordinates, DIGIPIN, slug, and label remain visible so
+            recipients know where to enter the passcode.
+          </p>
+          <p className="text-muted-foreground text-sm leading-relaxed md:text-base">
+            Deleting an address in your dashboard removes its database records
+            immediately, while Cloudinary media cleanup is handled by
+            administrators or via{' '}
+            <Link href="/contact" className={linkClass}>
+              Contact Form
+            </Link>{' '}
+            takedown requests. External turn-by-turn navigation apps or links
+            (such as Google Maps or Mappls web) open only when explicitly tapped
+            by the user. You agree to notify us via the Contact Form if you
             suspect any unauthorized access to your account.
           </p>
         </section>
@@ -160,9 +204,26 @@ export default function TermsOfServicePage() {
             &amp; Limitation of Liability
           </h2>
           <p className="text-muted-foreground text-sm leading-relaxed md:text-base">
-            DigiRoute provides geographical coordinate calculation, India Post
-            DIGIPIN geocodes, and 1-tap dialer triggers to assist in locating
-            physical doorsteps.
+            The <code className={codeClass}>/sos</code> utility relies on your
+            browser&apos;s Geolocation API (
+            <code className={codeClass}>watchPosition</code>), local client-side
+            India Post DIGIPIN computation, and your device&apos;s native
+            dialer and SMS composer for{' '}
+            <code className={codeClass}>tel:112</code> calls and pre-filled{' '}
+            <code className={codeClass}>sms:112</code> messages. The in-app
+            nearby helper alert (
+            <code className={codeClass}>Alert Nearby Helpers (100m)</code>),
+            responder preview markers (
+            <code className={codeClass}>/sos/respond/[id]</code>), and live
+            viewer tracking views (
+            <code className={codeClass}>/track/[id]</code>), as well as
+            non-transactional UI preview pages such as{' '}
+            <code className={codeClass}>/report</code> and{' '}
+            <code className={codeClass}>/scan</code>, are client-side previews
+            or demonstrations and do{' '}
+            <strong className="text-foreground font-semibold">not</strong>{' '}
+            transmit distress signals to official authorities or real nearby
+            responders.
           </p>
           <div className="bg-destructive/5 border-destructive/30 rounded border p-4 md:p-5">
             <div className="text-destructive mb-1.5 text-xs font-semibold tracking-wider uppercase">
@@ -176,9 +237,8 @@ export default function TermsOfServicePage() {
                 112 (National Emergency Number of India)
               </strong>{' '}
               or your local emergency authority directly. DigiRoute disclaims
-              all liability for dispatch delays, telecommunications
-              interruptions, device battery exhaustion, or GPS satellite
-              inaccuracies.
+              all liability for dispatch delays, telecommunications or carrier
+              outages, device battery exhaustion, or GPS satellite inaccuracies.
             </p>
           </div>
         </section>
@@ -195,8 +255,8 @@ export default function TermsOfServicePage() {
             mathematical calculation algorithms strictly compliant with the
             national specification. You retain ownership of personal photos and
             delivery routing notes you upload, granting DigiRoute a non-exclusive
-            license solely to serve those assets to invited recipients of your
-            address cards.
+            license solely to store and serve those assets (including via
+            Cloudinary) to invited recipients of your address cards.
           </p>
         </section>
 
@@ -207,7 +267,7 @@ export default function TermsOfServicePage() {
             Submissions
           </h2>
           <p className="text-muted-foreground text-sm leading-relaxed md:text-base">
-            DigiRoute does not process inquiries via unmonitored email inboxes.
+            DigiRoute does not process inquiries via email support mailboxes.
             To submit a doorway photo takedown notice, report copyright
             infringement, or request assistance, use our official{' '}
             <Link href="/contact" className={linkClass}>
