@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import type { Metadata } from 'next';
 
-export const GITHUB_RELEASES_URL =
+const GITHUB_RELEASES_URL =
   'https://github.com/kushkumarkashyap7280/digiroutes_app/releases/latest';
 
 const rawUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://digiroute.antideploy.com';
