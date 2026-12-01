@@ -1,25 +1,32 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { MobileBottomNav } from '@/components/navigation/MobileBottomNav';
+import { AppPromoModal } from '@/components/shared/AppPromoModal';
+import { DigipinInfoModal } from '@/components/shared/DigipinInfoModal';
+import { TransitionLink } from '@/components/ui/TransitionLink';
 import {
-  QrCode,
-  Flag,
-  Search,
-  ChevronRight,
-  X,
-  Navigation,
-  Plus,
-  ArrowRight,
-  Loader2,
-} from 'lucide-react';
+  analyzeDigipinInput,
+  cleanDigipin,
+  DIGIPIN_ALLOWED_DIGITS,
+  DIGIPIN_ALLOWED_LETTERS,
+  DIGIPIN_CODE_LENGTH,
+  isValid,
+} from '@/lib/digipin';
+import { clearDraftAndReset } from '@/lib/draft';
 import { useAddressStore } from '@/store/useAddressStore';
 import { useAuthStore } from '@/store/useAuthStore';
-import { formatDigipin, cleanDigipin, isValid } from '@/lib/digipin';
-import { clearDraftAndReset } from '@/lib/draft';
-import { MobileBottomNav } from '@/components/navigation/MobileBottomNav';
-import { TransitionLink } from '@/components/ui/TransitionLink';
-import { AppPromoModal } from '@/components/shared/AppPromoModal';
+import {
+  ArrowRight,
+  ChevronRight,
+  Info,
+  Loader2,
+  Navigation,
+  Plus,
+  Search,
+  X
+} from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 
 interface HomePageClientProps {
   isLikelyAuthenticated: boolean;
@@ -43,6 +50,8 @@ export function HomePageClient({
   const [isResolverOpen, setIsResolverOpen] = useState(false);
   const [searchCode, setSearchCode] = useState('');
   const [resolveError, setResolveError] = useState('');
+  const [rejectedCharsNotice, setRejectedCharsNotice] = useState('');
+  const [isDigipinInfoOpen, setIsDigipinInfoOpen] = useState(false);
   const [showResumeToast, setShowResumeToast] = useState(false);
   const [resumeStep, setResumeStep] = useState<string>('/create');
   const [isPromoOpen, setIsPromoOpen] = useState(false);
@@ -64,10 +73,10 @@ export function HomePageClient({
       !state.isCompleted &&
       Boolean(
         (state.digipin && state.digipin.trim().length > 0) ||
-          state.latitude !== null ||
-          state.metadata.floor ||
-          state.metadata.flat ||
-          state.metadata.landmark
+        state.latitude !== null ||
+        state.metadata.floor ||
+        state.metadata.flat ||
+        state.metadata.landmark
       );
 
     if (hasUnfinishedDraft) {
@@ -100,23 +109,31 @@ export function HomePageClient({
     clearDraftAndReset({ showToast: false });
   };
 
+  const cleanSearchCode = cleanDigipin(searchCode);
+  const charsLeft = Math.max(0, DIGIPIN_CODE_LENGTH - cleanSearchCode.length);
+
   const handleResolveDigipin = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = cleanDigipin(searchCode);
-    if (!clean) {
-      setResolveError('Please enter a DIGIPIN code (e.g. 39J-M99-P923)');
+    const remaining = Math.max(0, DIGIPIN_CODE_LENGTH - clean.length);
+    if (clean.length === 0) {
+      setResolveError(
+        'Please enter all 10 characters (10 left) — e.g. 39J-M99-P923'
+      );
       return;
     }
 
-    if (clean.length !== 10) {
+    if (clean.length < DIGIPIN_CODE_LENGTH) {
       setResolveError(
-        `DIGIPIN must be exactly 10 characters. Entered: ${clean.length}/10`
+        `Enter all 10 characters (${remaining} left) before navigating.`
       );
       return;
     }
 
     if (!isValid(clean)) {
-      setResolveError('Invalid characters. DIGIPIN charset: 23456789CJKLMPFT');
+      setResolveError(
+        `Invalid DIGIPIN code. Allowed characters: ${DIGIPIN_ALLOWED_DIGITS} and ${DIGIPIN_ALLOWED_LETTERS}.`
+      );
       return;
     }
 
@@ -126,9 +143,8 @@ export function HomePageClient({
 
   return (
     <div
-      className={`animate-in fade-in flex min-h-[calc(100vh-4rem)] flex-col space-y-8 font-sans duration-150 ${
-        isAuthenticated ? 'pb-24 md:pb-12' : 'pb-12'
-      }`}
+      className={`animate-in fade-in flex min-h-[calc(100vh-4rem)] flex-col space-y-8 font-sans duration-150 ${isAuthenticated ? 'pb-24 md:pb-12' : 'pb-12'
+        }`}
     >
       {/* ─── 1. HERO SECTION & PRIMARY CTAS ──────────────────────────────── */}
       <section className="space-y-4 pt-2 md:pt-6">
@@ -212,6 +228,7 @@ export function HomePageClient({
                 setIsResolverOpen(false);
                 setSearchCode('');
                 setResolveError('');
+                setRejectedCharsNotice('');
               }}
               className="text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer rounded-sm p-1 transition-colors"
               aria-label="Close resolver input"
@@ -236,103 +253,89 @@ export function HomePageClient({
             </button>
           </div>
         ) : (
-          <form
-            onSubmit={handleResolveDigipin}
-            className="animate-in fade-in mt-4 flex flex-col gap-2.5 duration-150 sm:flex-row"
-          >
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-              <input
-                id="digipin-search"
-                type="text"
-                autoFocus
-                value={searchCode}
-                onChange={(e) => {
-                  setSearchCode(formatDigipin(e.target.value));
-                  if (resolveError) setResolveError('');
-                }}
-                placeholder="e.g. 39J-M99-P923"
-                maxLength={14}
-                className="text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-primary/20 bg-background w-full rounded-sm border border-zinc-300 py-3 pr-3 pl-10 font-mono text-sm tracking-wider transition-colors duration-200 ease-out focus:ring-[3px] focus:outline-none dark:border-zinc-700"
-                aria-label="Enter DIGIPIN code to navigate"
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-sm bg-zinc-900 px-6 py-3 font-sans text-sm font-semibold text-white shadow-xs transition-all hover:bg-zinc-800 active:scale-[0.98] dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+          <>
+            <form
+              onSubmit={handleResolveDigipin}
+              className="animate-in fade-in mt-4 flex flex-col gap-2.5 duration-150 sm:flex-row"
             >
-              <span>Navigate</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </form>
-        )}
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+                <input
+                  id="digipin-search"
+                  type="text"
+                  autoFocus
+                  value={searchCode}
+                  onChange={(e) => {
+                    const analysis = analyzeDigipinInput(e.target.value);
+                    setSearchCode(analysis.formatted);
+                    if (analysis.rejectedChars.length > 0) {
+                      setRejectedCharsNotice(
+                        `Removed invalid character(s): ${analysis.rejectedChars.join(', ')}. Allowed: ${DIGIPIN_ALLOWED_DIGITS} and ${DIGIPIN_ALLOWED_LETTERS}.`
+                      );
+                    } else if (rejectedCharsNotice) {
+                      setRejectedCharsNotice('');
+                    }
+                    if (resolveError) setResolveError('');
+                  }}
+                  placeholder="e.g. 39J-M99-P923"
+                  className="text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-primary/20 bg-background w-full rounded-sm border border-zinc-300 py-3 pr-10 pl-10 font-mono text-sm tracking-wider transition-colors duration-200 ease-out focus:ring-[3px] focus:outline-none dark:border-zinc-700"
+                  aria-label="Enter DIGIPIN code to navigate"
+                  aria-describedby="digipin-search-feedback"
+                  aria-invalid={Boolean(resolveError || rejectedCharsNotice)}
+                />
+                <button
+                  type="button"
+                  onClick={() => setIsDigipinInfoOpen(true)}
+                  aria-label="What is a valid DIGIPIN?"
+                  title="Valid DIGIPIN format"
+                  className="text-muted-foreground hover:text-foreground hover:bg-muted absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer rounded-sm p-1 transition-colors"
+                >
+                  <Info className="h-4 w-4" />
+                </button>
+              </div>
 
-        {resolveError && (
-          <p className="text-destructive mt-2.5 text-xs font-medium">
-            {resolveError}
-          </p>
+              <button
+                type="submit"
+                className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-sm bg-zinc-900 px-6 py-3 font-sans text-sm font-semibold text-white shadow-xs transition-all hover:bg-zinc-800 active:scale-[0.98] dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+              >
+                <span>Navigate</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </form>
+
+            <div
+              id="digipin-search-feedback"
+              aria-live="polite"
+              className="mt-2 min-h-[20px] space-y-1 text-xs"
+            >
+              {resolveError ? (
+                <p role="alert" className="text-destructive font-medium">
+                  {resolveError}
+                </p>
+              ) : (
+                <>
+                  {rejectedCharsNotice && (
+                    <p
+                      role="status"
+                      className="font-medium text-amber-700 dark:text-amber-300"
+                    >
+                      {rejectedCharsNotice}
+                    </p>
+                  )}
+                  <p className="text-muted-foreground">
+                    {charsLeft > 0
+                      ? `Enter all 10 characters (${charsLeft} left)`
+                      : '10 of 10 characters entered'}
+                  </p>
+                </>
+              )}
+            </div>
+          </>
         )}
       </section>
 
-      {/* ─── 3. QUICK UTILITY SHORTCUTS (ACTIVE - PROMOTES ANDROID APP) ───── */}
-      <section className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
-        <button
-          type="button"
-          id="quick-scan-link"
-          onClick={() => setIsPromoOpen(true)}
-          className="bg-card hover:bg-muted/70 group flex w-full cursor-pointer items-center justify-between rounded-sm border border-zinc-200 p-4.5 text-left shadow-2xs transition-all active:scale-[0.99] dark:border-zinc-800 dark:hover:bg-zinc-900"
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-zinc-100 text-zinc-900 transition-colors group-hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:group-hover:bg-zinc-700">
-              <QrCode className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <p className="text-foreground text-sm font-semibold">
-                  Scan QR Badge
-                </p>
-                <span className="rounded-xs border border-emerald-300/80 bg-emerald-50 px-1.5 py-0.2 font-mono text-[10px] font-medium text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                  Android App
-                </span>
-              </div>
-              <p className="text-muted-foreground mt-0.5 text-xs">
-                Resolve a physical doorway plate instantly
-              </p>
-            </div>
-          </div>
-          <ChevronRight className="text-muted-foreground h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
-        </button>
 
-        <button
-          type="button"
-          id="quick-report-link"
-          onClick={() => setIsPromoOpen(true)}
-          className="bg-card hover:bg-muted/70 group flex w-full cursor-pointer items-center justify-between rounded-sm border border-zinc-200 p-4.5 text-left shadow-2xs transition-all active:scale-[0.99] dark:border-zinc-800 dark:hover:bg-zinc-900"
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-zinc-100 text-zinc-900 transition-colors group-hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:group-hover:bg-zinc-700">
-              <Flag className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <p className="text-foreground text-sm font-semibold">
-                  Report Civic Defect
-                </p>
-                <span className="rounded-xs border border-emerald-300/80 bg-emerald-50 px-1.5 py-0.2 font-mono text-[10px] font-medium text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                  Android App
-                </span>
-              </div>
-              <p className="text-muted-foreground mt-0.5 text-xs">
-                Potholes, broken lights and access blockers
-              </p>
-            </div>
-          </div>
-          <ChevronRight className="text-muted-foreground h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
-        </button>
-      </section>
-
-      {/* ─── 4. RESUME PROGRESS TOAST (ACTIVE FOR 7 SECONDS) ──────────────── */}
+      {/* ─── 3. RESUME PROGRESS TOAST (ACTIVE FOR 7 SECONDS) ──────────────── */}
       {showResumeToast && (
         <div className="bg-card border-border animate-in fade-in slide-in-from-bottom-3 fixed right-4 bottom-6 left-4 z-50 flex items-center justify-between gap-3 rounded-sm border p-3.5 font-sans shadow-lg duration-200 md:right-6 md:left-auto md:w-96">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -365,10 +368,14 @@ export function HomePageClient({
       {/* ─── 5. MOBILE BOTTOM NAVIGATION (LOGGED-IN USERS ONLY) ───────────── */}
       {isAuthenticated && <MobileBottomNav />}
 
-      {/* ─── 6. APP PROMO MODAL ───────────────────────────────────────────── */}
+      {/* ─── 6. APP PROMO & DIGIPIN INFO MODALS ───────────────────────────── */}
       <AppPromoModal
         isOpen={isPromoOpen}
         onClose={() => setIsPromoOpen(false)}
+      />
+      <DigipinInfoModal
+        isOpen={isDigipinInfoOpen}
+        onClose={() => setIsDigipinInfoOpen(false)}
       />
     </div>
   );

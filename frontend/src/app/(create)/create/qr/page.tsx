@@ -702,6 +702,37 @@ function CreateQrBadgeContent() {
       {/* Hidden high-res canvas used for clean file export */}
       <canvas ref={canvasRef} className="hidden" />
 
+      {/* Compact Inline Expiry Warning above Print/Share actions */}
+      {isExpiringSoon && addressData.expiresAt && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-amber-500/35 bg-amber-500/10 px-3 py-2 font-sans text-xs text-amber-900 dark:text-amber-200"
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span className="leading-snug">
+              Printed QR will stop working when this link expires on{' '}
+              <strong>{formatExpiryDate(addressData.expiresAt)}</strong>.
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={isMakingPermanent}
+            onClick={() => executeMakePermanent(addressData.slug || activeSlug)}
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-sm border border-amber-600/40 bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isMakingPermanent ? (
+              <>
+                <Loader2 className="h-3 w-3 animate-spin" />
+                <span>Saving...</span>
+              </>
+            ) : (
+              <span>Make Permanent</span>
+            )}
+          </button>
+        </div>
+      )}
+
       {/* Primary Action Buttons: Download JPG and Share QR */}
       <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
         <button

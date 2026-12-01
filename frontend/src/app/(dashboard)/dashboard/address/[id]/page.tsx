@@ -35,7 +35,7 @@ export default async function AddressDetailPage({ params }: AddressPageProps) {
     label: addressRecord.label || 'Home (Residence)',
     floor: addressRecord.floor || '',
     flat: addressRecord.flat || '',
-    landmark: addressRecord.landmark || '',
+    landmark: addressRecord.landmark || addressRecord.routingNotes || '',
     doorwayPhotoUrl: addressRecord.doorwayPhotoUrl || null,
     expiresAt: addressRecord.expiresAt || null,
     isEphemeral: addressRecord.isEphemeral,

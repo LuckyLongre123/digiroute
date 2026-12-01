@@ -9,8 +9,8 @@ export interface UpdateAddressInput {
   label?: string;
   floor?: string;
   flat?: string;
-  landmark?: string;
-  routingNotes?: string;
+  landmark?: string | null;
+  routingNotes?: string | null;
   expiresAt?: string | null;
 }
 
@@ -25,14 +25,32 @@ export async function updateAddressAction(input: UpdateAddressInput) {
       return { success: false, error: 'Authentication required.' };
     }
 
-    const updated = await updateUserAddress(session.user.id, input.slugOrId, {
-      label: input.label,
-      floor: input.floor,
-      flat: input.flat,
-      landmark: input.landmark,
-      routingNotes: input.routingNotes,
-      expiresAt: input.expiresAt,
-    });
+    const normalizedLandmark =
+      input.landmark !== undefined
+        ? input.landmark?.trim() || null
+        : undefined;
+    const normalizedRoutingNotes =
+      input.routingNotes !== undefined
+        ? input.routingNotes?.trim() || null
+        : normalizedLandmark;
+
+    const updates: Parameters<typeof updateUserAddress>[2] = {};
+    if (input.label !== undefined) updates.label = input.label;
+    if (input.floor !== undefined) updates.floor = input.floor;
+    if (input.flat !== undefined) updates.flat = input.flat;
+    if (normalizedLandmark !== undefined) {
+      updates.landmark = normalizedLandmark;
+    }
+    if (normalizedRoutingNotes !== undefined) {
+      updates.routingNotes = normalizedRoutingNotes;
+    }
+    if (input.expiresAt !== undefined) updates.expiresAt = input.expiresAt;
+
+    const updated = await updateUserAddress(
+      session.user.id,
+      input.slugOrId,
+      updates
+    );
 
     if (!updated) {
       return {
@@ -41,8 +59,16 @@ export async function updateAddressAction(input: UpdateAddressInput) {
       };
     }
 
+    revalidatePath('/dashboard');
     revalidatePath('/dashboard', 'layout');
-    revalidatePath(`/dashboard/address/${input.slugOrId}`);
+    revalidatePath(`/dashboard/address/${updated.slug}`);
+    if (input.slugOrId !== updated.slug) {
+      revalidatePath(`/dashboard/address/${input.slugOrId}`);
+    }
+    revalidatePath(`/dashboard/manage/${updated.slug}`);
+    revalidatePath(`/a/${updated.slug}`);
+    revalidatePath(`/api/address/${updated.slug}`);
+    revalidatePath('/create/qr');
     revalidatePath('/admin/overview');
     return { success: true, address: updated };
   } catch (err) {

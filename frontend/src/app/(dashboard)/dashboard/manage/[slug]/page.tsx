@@ -1,3 +1,5 @@
+export const dynamic = 'force-dynamic';
+
 import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
 import { ShieldAlert } from 'lucide-react';
@@ -61,7 +63,7 @@ export default async function ManageAddressPage({ params }: PageProps) {
     label: addressRecord.label || 'Home (Residence)',
     floor: addressRecord.floor || '',
     flat: addressRecord.flat || '',
-    landmark: addressRecord.landmark || '',
+    landmark: addressRecord.landmark || addressRecord.routingNotes || '',
     doorwayPhotoUrl: addressRecord.doorwayPhotoUrl || null,
     expiresAt: addressRecord.expiresAt || null,
     isEphemeral: addressRecord.isEphemeral,

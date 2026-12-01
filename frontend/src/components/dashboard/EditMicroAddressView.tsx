@@ -160,6 +160,7 @@ export function EditMicroAddressView({
         floor: floor.trim(),
         flat: unit.trim(),
         landmark: landmark.trim(),
+        routingNotes: landmark.trim(),
         expiresAt: finalExpiresAt,
       });
 

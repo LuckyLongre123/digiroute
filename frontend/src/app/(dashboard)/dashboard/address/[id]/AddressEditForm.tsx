@@ -55,10 +55,12 @@ export default function AddressEditForm({
         floor: floor.trim(),
         flat: unit.trim(),
         landmark: landmark.trim(),
+        routingNotes: landmark.trim(),
       });
 
       if (result.success) {
         toast.success('Address updated successfully!');
+        router.refresh();
       } else {
         toast.error(result.error || 'Failed to update address.');
       }
