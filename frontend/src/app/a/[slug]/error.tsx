@@ -13,7 +13,7 @@ interface ErrorProps {
  *
  * Standalone recipient error boundary with clean recovery options.
  */
-export default function RecipientError({ error, reset }: ErrorProps) {
+export default function RecipientError({ reset }: ErrorProps) {
   return (
     <div className="bg-card border-border animate-in fade-in space-y-4 rounded border p-6 text-center shadow-sm duration-150">
       <div className="bg-destructive/10 text-destructive mx-auto flex h-12 w-12 items-center justify-center rounded-full">
@@ -22,27 +22,12 @@ export default function RecipientError({ error, reset }: ErrorProps) {
 
       <div>
         <h2 className="text-foreground text-base font-bold">
-          Failed to load address card
+          Address is not available
         </h2>
         <p className="text-muted-foreground mt-1 text-xs">
-          The micro-address could not be resolved. It may have expired or been
-          removed.
+          This micro-address cannot be viewed right now.
         </p>
       </div>
-
-      {error?.message && (
-        <div className="bg-destructive/10 border-destructive/20 text-destructive my-2 max-h-36 w-full overflow-y-auto rounded border p-3 text-left font-mono text-xs break-words dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-400">
-          <span className="text-destructive/80 mb-1 block font-sans text-[11px] font-semibold tracking-wider uppercase dark:text-red-400/80">
-            Error Details
-          </span>
-          <code>{error.message}</code>
-          {error.digest && (
-            <div className="text-muted-foreground mt-1 text-[10px]">
-              Digest: {error.digest}
-            </div>
-          )}
-        </div>
-      )}
 
       <div className="flex flex-col gap-2 pt-2">
         <button

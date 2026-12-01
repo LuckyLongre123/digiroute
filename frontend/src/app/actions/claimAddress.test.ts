@@ -70,6 +70,9 @@ mock.module('@/prisma/db', () => ({
 
 mock.module('@/lib/auth', () => ({
   getSession: async () => mockSession,
+  hashPassword: async (pw: string) => `hashed:${pw}`,
+  verifyPassword: async (pw: string, storedHash: string) =>
+    storedHash === `hashed:${pw}`,
 }));
 
 mock.module('next/cache', () => ({

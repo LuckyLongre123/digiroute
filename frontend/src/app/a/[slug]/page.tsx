@@ -31,7 +31,6 @@ import {
   Camera,
   ChevronDown,
   ChevronUp,
-  Clock,
   Compass,
   ExternalLink,
   Eye,
@@ -52,6 +51,7 @@ import Image from 'next/image';
 import { use, useCallback, useEffect, useRef, useState } from 'react';
 import { cleanDigipin, isValid, decode, formatDigipin } from '@/lib/digipin';
 import { verifyAddressPasscode } from '@/app/actions/verifyPasscode';
+import { UNAVAILABLE_ADDRESS_MESSAGE } from '@/lib/address/status';
 
 interface MapplsRouteData {
   distanceMeters: number;
@@ -426,8 +426,7 @@ export default function RecipientPage({ params }: PageProps) {
   // Address Loading State
   const [addressData, setAddressData] = useState<AddressData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [isNotFound, setIsNotFound] = useState(false);
-  const [isExpired, setIsExpired] = useState(false);
+  const [isUnavailable, setIsUnavailable] = useState(false);
 
   // Viewer Real-Time GPS Location & Permission State
   const [viewerLocation, setViewerLocation] = useState<{
@@ -475,8 +474,7 @@ export default function RecipientPage({ params }: PageProps) {
   useEffect(() => {
     async function loadAddress() {
       setIsLoading(true);
-      setIsNotFound(false);
-      setIsExpired(false);
+      setIsUnavailable(false);
 
       // On-the-Fly Decoding: Fallback to raw DIGIPIN if slug matches standard 10-char format
       const tryRawDigipinFallback = (): boolean => {
@@ -521,17 +519,13 @@ export default function RecipientPage({ params }: PageProps) {
       };
 
       try {
-        const res = await fetch(`/api/address/${slug}`);
+        const res = await fetch(`/api/address/${encodeURIComponent(slug)}`, {
+          cache: 'no-store',
+        });
 
-        if (res.status === 410) {
-          setIsExpired(true);
-          setIsLoading(false);
-          return;
-        }
-
-        if (res.status === 404 || !res.ok) {
+        if (!res.ok) {
           if (tryRawDigipinFallback()) return;
-          setIsNotFound(true);
+          setIsUnavailable(true);
           setIsLoading(false);
           return;
         }
@@ -539,7 +533,7 @@ export default function RecipientPage({ params }: PageProps) {
         const data = await res.json();
         if (!data?.address) {
           if (tryRawDigipinFallback()) return;
-          setIsNotFound(true);
+          setIsUnavailable(true);
           setIsLoading(false);
           return;
         }
@@ -562,7 +556,7 @@ export default function RecipientPage({ params }: PageProps) {
           err
         );
         if (tryRawDigipinFallback()) return;
-        setIsNotFound(true);
+        setIsUnavailable(true);
         setIsLoading(false);
       }
     }
@@ -646,43 +640,18 @@ export default function RecipientPage({ params }: PageProps) {
     }
   }, [requestGeolocation]);
 
-  // Early Return: 410 Expired (only evaluated once fetch completes)
-  if (!isLoading && isExpired) {
-    return (
-      <div className="bg-background text-foreground flex min-h-screen flex-col items-center justify-center p-4 text-center font-sans">
-        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-600 shadow-xs">
-          <Clock className="h-6 w-6" />
-        </div>
-        <h1 className="text-foreground mb-1 text-xl font-bold">
-          Micro-Address Expired
-        </h1>
-        <p className="text-muted-foreground mb-6 max-w-sm text-sm leading-relaxed">
-          This temporary guest address has expired. Please contact the resident
-          for an updated link.
-        </p>
-        <Link
-          href="/create"
-          className="bg-primary text-primary-foreground cursor-pointer rounded-[4px] px-4 py-2.5 text-sm font-semibold shadow-xs transition-[transform,opacity] duration-150 ease-out hover:opacity-90 active:scale-[0.98]"
-        >
-          Create New Micro-Address
-        </Link>
-      </div>
-    );
-  }
-
-  // Early Return: Strict 404 Not Found (only evaluated once fetch completes)
-  if (!isLoading && (isNotFound || !addressData)) {
+  // Early Return: Unified Unavailable State (missing, expired, inactive, or fetch failure)
+  if (!isLoading && (isUnavailable || !addressData)) {
     return (
       <div className="bg-background text-foreground flex min-h-screen flex-col items-center justify-center p-4 text-center font-sans">
         <div className="border-border mb-3 flex h-12 w-12 items-center justify-center rounded-full border bg-zinc-100 text-zinc-600 shadow-xs dark:bg-zinc-800 dark:text-zinc-300">
           <MapPin className="h-6 w-6 text-zinc-500" />
         </div>
         <h1 className="text-foreground mb-1 text-xl font-bold">
-          Micro-Address Not Found
+          {UNAVAILABLE_ADDRESS_MESSAGE}
         </h1>
         <p className="text-muted-foreground mb-6 max-w-sm text-sm leading-relaxed">
-          The sovereign micro-address link you requested does not exist or may
-          have been typed incorrectly.
+          This micro-address cannot be viewed right now.
         </p>
         <Link
           href="/"
@@ -709,7 +678,7 @@ export default function RecipientPage({ params }: PageProps) {
   const floor = addressData?.floor?.trim() || '';
   const flat = addressData?.flat?.trim() || '';
   const hints =
-    addressData?.routingNotes?.trim() || addressData?.landmark?.trim() || '';
+    addressData?.landmark?.trim() || addressData?.routingNotes?.trim() || '';
   const hasZAxisData = Boolean(
     !addressData?.isRawDigipin && (floor || flat || hints)
   );
@@ -776,8 +745,8 @@ export default function RecipientPage({ params }: PageProps) {
       try {
         const verifyRes = await verifyAddressPasscode(slug, passcode);
         if (!verifyRes.success) {
-          if (verifyRes.isExpired) {
-            setIsExpired(true);
+          if (verifyRes.error === UNAVAILABLE_ADDRESS_MESSAGE) {
+            setIsUnavailable(true);
             setIsVerifyingPasscode(false);
             return;
           }

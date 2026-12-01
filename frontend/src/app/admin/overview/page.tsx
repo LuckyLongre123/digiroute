@@ -18,6 +18,11 @@ import {
 import '@xyflow/react/dist/style.css';
 import { AdminDetailPanel } from '@/components/admin/AdminDetailPanel';
 import {
+  getAddressStatusInfo,
+  formatCreationDevice,
+  formatAddressCreatedAt,
+} from '@/lib/address/status';
+import {
   Search,
   X,
   Share2,
@@ -55,6 +60,9 @@ interface AddressRecord {
   doorwayPhotoUrl?: string | null;
   isEphemeral: boolean;
   expiresAt?: string | null;
+  isActive?: boolean;
+  createdDevice?: string | null;
+  userAgent?: string | null;
   userId?: string | null;
   createdAt: string;
 }
@@ -511,11 +519,15 @@ export default function AdminOverviewPage() {
     slug: string,
     updates: Record<string, unknown>
   ) => {
-    await fetch('/api/admin/update-address', {
+    const res = await fetch('/api/admin/update-address', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ slug, updates }),
     });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || 'Failed to update address');
+    }
     fetchData();
   };
 
@@ -838,16 +850,20 @@ export default function AdminOverviewPage() {
                   </button>
                 </div>
               ) : (
-                <table className="w-full min-w-[850px] text-left font-mono text-sm md:text-xs">
+                <table className="w-full min-w-[1050px] text-left font-mono text-sm md:text-xs">
                   <thead className="sticky top-0 z-10 border-b border-zinc-800 bg-zinc-900 text-xs font-semibold tracking-wider text-zinc-400 uppercase md:text-[10px]">
                     <tr>
                       <th className="p-4 sm:px-4 sm:py-3.5">DIGIPIN</th>
                       <th className="p-4 sm:px-4 sm:py-3.5">Label / Details</th>
                       <th className="p-4 sm:px-4 sm:py-3.5">Type</th>
+                      <th className="p-4 sm:px-4 sm:py-3.5">Status</th>
                       <th className="p-4 sm:px-4 sm:py-3.5">
                         Doorway Photo Status
                       </th>
                       <th className="p-4 sm:px-4 sm:py-3.5">Owner / User</th>
+                      <th className="p-4 sm:px-4 sm:py-3.5">
+                        Creation Device
+                      </th>
                       <th className="p-4 sm:px-4 sm:py-3.5">Created</th>
                       <th className="p-4 text-right sm:px-4 sm:py-3.5">
                         Actions
@@ -862,6 +878,7 @@ export default function AdminOverviewPage() {
                       );
                       const isBroken = brokenSlugs.has(addr.slug);
                       const isMissing = !hasPhoto || isBroken;
+                      const statusInfo = getAddressStatusInfo(addr);
 
                       return (
                         <tr
@@ -908,6 +925,21 @@ export default function AdminOverviewPage() {
                             </span>
                           </td>
 
+                          {/* Real Status */}
+                          <td className="p-4 whitespace-nowrap sm:px-4 sm:py-3.5">
+                            <span
+                              className={`rounded-sm border px-2.5 py-1 text-xs font-semibold md:px-2 md:py-0.5 md:text-[10px] ${
+                                statusInfo.kind !== 'active'
+                                  ? 'border-rose-500/40 bg-rose-950/30 text-rose-400'
+                                  : addr.isEphemeral
+                                    ? 'border-amber-500/40 bg-amber-950/30 text-amber-300'
+                                    : 'border-cyan-500/40 bg-cyan-950/30 text-cyan-300'
+                              }`}
+                            >
+                              {statusInfo.badgeText}
+                            </span>
+                          </td>
+
                           {/* Milestone 1: Warning Badge for Missing/Broken Media */}
                           <td className="p-4 whitespace-nowrap sm:px-4 sm:py-3.5">
                             {isMissing ? (
@@ -920,7 +952,7 @@ export default function AdminOverviewPage() {
                             ) : (
                               <span className="inline-flex items-center gap-1.5 rounded-sm border border-emerald-500/30 bg-emerald-950/20 px-2.5 py-1 text-xs text-emerald-400 md:py-0.5 md:text-[10px]">
                                 <CheckCircle2 className="h-3.5 w-3.5" />
-                                <span>Active</span>
+                                <span>Photo OK</span>
                               </span>
                             )}
                           </td>
@@ -941,11 +973,17 @@ export default function AdminOverviewPage() {
                             )}
                           </td>
 
+                          {/* Creation Device */}
+                          <td
+                            className="p-4 text-xs whitespace-nowrap text-zinc-400 sm:px-4 sm:py-3.5 md:text-[11px]"
+                            title={addr.userAgent || undefined}
+                          >
+                            {formatCreationDevice(addr.createdDevice)}
+                          </td>
+
                           {/* Created */}
                           <td className="p-4 text-xs whitespace-nowrap text-zinc-500 sm:px-4 sm:py-3.5 md:text-[10px]">
-                            {addr.createdAt
-                              ? new Date(addr.createdAt).toLocaleDateString()
-                              : '—'}
+                            {formatAddressCreatedAt(addr.createdAt)}
                           </td>
 
                           {/* Actions */}

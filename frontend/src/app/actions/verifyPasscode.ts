@@ -2,17 +2,20 @@
 
 import { getAddressBySlug, type AddressPayload } from '@/lib/prisma';
 import { verifyPassword } from '@/lib/auth';
+import {
+  isAddressAvailable,
+  UNAVAILABLE_ADDRESS_MESSAGE,
+} from '@/lib/address/status';
 
 export interface VerifyPasscodeResult {
   success: boolean;
   address?: Partial<AddressPayload>;
-  isExpired?: boolean;
   error?: string;
 }
 
 /**
  * Server Action: Securely verify resident passcode against stored hash.
- * 1. Enforces strict server-side expiry validation.
+ * 1. Enforces strict server-side availability validation.
  * 2. Only releases protected doorway/building details after successful verification.
  * 3. Prevents raw passcode or password hash from ever leaking to the client.
  */
@@ -21,28 +24,20 @@ export async function verifyAddressPasscode(
   enteredPasscode: string
 ): Promise<VerifyPasscodeResult> {
   try {
-    if (!slug || !enteredPasscode) {
+    if (!slug || !slug.trim()) {
+      return { success: false, error: UNAVAILABLE_ADDRESS_MESSAGE };
+    }
+
+    if (!enteredPasscode || !enteredPasscode.trim()) {
       return { success: false, error: 'Passcode is required.' };
     }
 
     const address = await getAddressBySlug(slug.trim());
-    if (!address || !address.passcode) {
+    if (!address || !address.passcode || !isAddressAvailable(address)) {
       return {
         success: false,
-        error: 'Address not found or no passcode required.',
+        error: UNAVAILABLE_ADDRESS_MESSAGE,
       };
-    }
-
-    // Strict Server-Side Expiry Enforcement
-    if (address.expiresAt) {
-      const expiryTime = new Date(address.expiresAt).getTime();
-      if (Date.now() > expiryTime) {
-        return {
-          success: false,
-          isExpired: true,
-          error: 'Address link has expired.',
-        };
-      }
     }
 
     const isValid = await verifyPassword(
@@ -77,8 +72,7 @@ export async function verifyAddressPasscode(
     console.error('[verifyAddressPasscode] Verification error:', error);
     return {
       success: false,
-      error:
-        'An unexpected error occurred during verification. Please try again.',
+      error: UNAVAILABLE_ADDRESS_MESSAGE,
     };
   }
 }

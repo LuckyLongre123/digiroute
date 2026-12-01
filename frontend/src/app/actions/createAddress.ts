@@ -1,8 +1,10 @@
 'use server';
 
 import { getSession, hashPassword } from '@/lib/auth';
+import { sanitizeUserAgent, parseUserAgentDevice } from '@/lib/device';
 import { saveAddress, type AddressPayload } from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
+import { headers } from 'next/headers';
 import { nanoid } from 'nanoid';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -140,6 +142,16 @@ export async function createAddress(
         ? session.userId
         : null;
 
+    let rawUa: string | null = null;
+    try {
+      const headersList = await headers();
+      rawUa = headersList.get('user-agent');
+    } catch {
+      // Out-of-request context (e.g., isolated unit tests)
+    }
+    const userAgent = sanitizeUserAgent(rawUa);
+    const createdDevice = parseUserAgentDevice(userAgent);
+
     const addressPayload: AddressPayload = {
       slug,
       digipin: digipin || '4M8K-9P2L-1X',
@@ -156,6 +168,9 @@ export async function createAddress(
       passcode,
       isEphemeral: Boolean(expiresAt),
       expiresAt,
+      isActive: true,
+      createdDevice,
+      userAgent,
       userId: ownerId,
     };
 

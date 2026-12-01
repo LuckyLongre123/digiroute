@@ -1,6 +1,10 @@
 'use server';
 
 import { getAddressBySlug, type AddressPayload } from '@/lib/prisma';
+import {
+  isAddressAvailable,
+  UNAVAILABLE_ADDRESS_MESSAGE,
+} from '@/lib/address/status';
 
 export interface GetAddressActionResult {
   success: boolean;
@@ -8,12 +12,11 @@ export interface GetAddressActionResult {
     hasPasscode: boolean;
     isLocked: boolean;
   };
-  isExpired?: boolean;
   error?: string;
 }
 
 /**
- * Server Action: Securely fetch address record with server-side expiry enforcement
+ * Server Action: Securely fetch address record with server-side availability enforcement
  * and sensitive field protection prior to passcode authentication.
  */
 export async function getAddressAction(
@@ -21,24 +24,12 @@ export async function getAddressAction(
 ): Promise<GetAddressActionResult> {
   try {
     if (!slug || typeof slug !== 'string' || slug.trim().length === 0) {
-      return { success: false, error: 'Missing address slug parameter.' };
+      return { success: false, error: UNAVAILABLE_ADDRESS_MESSAGE };
     }
 
     const address = await getAddressBySlug(slug.trim());
-    if (!address) {
-      return { success: false, error: 'Address not found or expired.' };
-    }
-
-    // 1. Strict Server-Side Expiry Enforcement
-    if (address.expiresAt) {
-      const expiryTime = new Date(address.expiresAt).getTime();
-      if (Date.now() > expiryTime) {
-        return {
-          success: false,
-          isExpired: true,
-          error: 'Address link has expired.',
-        };
-      }
+    if (!address || !isAddressAvailable(address)) {
+      return { success: false, error: UNAVAILABLE_ADDRESS_MESSAGE };
     }
 
     // 2. Sensitive Field Protection: Mask doorstep details if passcode is configured
@@ -64,7 +55,13 @@ export async function getAddressAction(
       };
     }
 
-    const { passcode: _passcode, ...safeAddress } = address;
+    const {
+      passcode: _passcode,
+      userAgent: _userAgent,
+      createdDevice: _createdDevice,
+      isActive: _isActive,
+      ...safeAddress
+    } = address;
     return {
       success: true,
       address: {
@@ -77,7 +74,7 @@ export async function getAddressAction(
     console.error('[getAddressAction] Error:', error);
     return {
       success: false,
-      error: 'An unexpected error occurred while loading address.',
+      error: UNAVAILABLE_ADDRESS_MESSAGE,
     };
   }
 }

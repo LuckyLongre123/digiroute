@@ -14,6 +14,11 @@ import {
 } from 'lucide-react';
 import { uploadToCloudinary } from '@/lib/cloudinary';
 import { updateAddressImage } from '@/actions/updateAddressImage';
+import {
+  getAddressStatusInfo,
+  formatCreationDevice,
+  formatAddressCreatedAt,
+} from '@/lib/address/status';
 import { toast } from 'sonner';
 
 interface UserRecord {
@@ -40,6 +45,9 @@ interface AddressRecord {
   doorwayPhotoUrl?: string | null;
   isEphemeral: boolean;
   expiresAt?: string | null;
+  isActive?: boolean;
+  createdDevice?: string | null;
+  userAgent?: string | null;
   userId?: string | null;
   createdAt?: string;
 }
@@ -109,6 +117,7 @@ export function AdminDetailPanel({
 
   // Address edit state
   const [editValues, setEditValues] = useState<Record<string, string>>({});
+  const [editIsActive, setEditIsActive] = useState(true);
 
   // User edit state
   const [userEditValues, setUserEditValues] = useState({
@@ -200,6 +209,7 @@ export function AdminDetailPanel({
   const effectiveRecord = { ...record, ...localOverrides };
   const addr = isAddress ? (effectiveRecord as AddressRecord) : null;
   const user = !isAddress ? (effectiveRecord as UserRecord) : null;
+  const statusInfo = addr ? getAddressStatusInfo(addr) : null;
 
   // Start Address edit
   const handleStartEdit = () => {
@@ -212,6 +222,7 @@ export function AdminDetailPanel({
       routingNotes: addr.routingNotes || '',
       expiresAt: toLocalDatetime(addr.expiresAt),
     });
+    setEditIsActive(addr.isActive ?? true);
     setEditing(true);
     setSaveError(null);
   };
@@ -234,13 +245,14 @@ export function AdminDetailPanel({
     setSaving(true);
     setSaveError(null);
     try {
-      const updates: Record<string, string | null> = {};
+      const updates: Record<string, string | boolean | null> = {};
       for (const field of EDITABLE_FIELDS) {
         updates[field] = editValues[field]?.trim() || null;
       }
       updates.expiresAt = editValues.expiresAt
         ? new Date(editValues.expiresAt).toISOString()
         : null;
+      updates.isActive = editIsActive;
 
       await onUpdate(addr.slug, updates);
       setLocalOverrides((prev) => ({
@@ -694,6 +706,39 @@ export function AdminDetailPanel({
                       </div>
                     ))}
 
+                    {/* Status Toggle (isActive) */}
+                    <div>
+                      <p style={labelStyle} className="mb-1.5">
+                        Address Availability (isActive)
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditIsActive(true)}
+                          aria-pressed={editIsActive}
+                          className={`flex min-h-[44px] cursor-pointer items-center justify-center rounded-[3px] border px-3 py-2 font-mono text-xs font-semibold transition-colors md:min-h-0 md:py-1.5 ${
+                            editIsActive
+                              ? 'border-cyan-500/60 bg-cyan-950/40 text-cyan-300'
+                              : 'border-zinc-700 bg-zinc-900/60 text-zinc-400 hover:text-zinc-200'
+                          }`}
+                        >
+                          Active
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditIsActive(false)}
+                          aria-pressed={!editIsActive}
+                          className={`flex min-h-[44px] cursor-pointer items-center justify-center rounded-[3px] border px-3 py-2 font-mono text-xs font-semibold transition-colors md:min-h-0 md:py-1.5 ${
+                            !editIsActive
+                              ? 'border-rose-500/60 bg-rose-950/40 text-rose-300'
+                              : 'border-zinc-700 bg-zinc-900/60 text-zinc-400 hover:text-zinc-200'
+                          }`}
+                        >
+                          Inactive / Revoked
+                        </button>
+                      </div>
+                    </div>
+
                     {/* Expiry Time (expiresAt) Input */}
                     <div>
                       <div className="mb-1 flex items-center justify-between">
@@ -779,6 +824,28 @@ export function AdminDetailPanel({
                   </div>
                 ) : (
                   <>
+                    {statusInfo && (
+                      <Field
+                        label="Status"
+                        value={statusInfo.badgeText}
+                        accent={
+                          statusInfo.kind === 'active'
+                            ? addr.isEphemeral
+                              ? '#f59e0b'
+                              : '#22d3ee'
+                            : '#f43f5e'
+                        }
+                      />
+                    )}
+                    <Field
+                      label="Created At"
+                      value={formatAddressCreatedAt(addr.createdAt)}
+                    />
+                    <Field
+                      label="Creation Device"
+                      value={formatCreationDevice(addr.createdDevice)}
+                      title={addr.userAgent || undefined}
+                    />
                     <Field label="Label" value={addr.label || '—'} />
                     <Field label="Floor" value={addr.floor || '—'} />
                     <Field label="Flat" value={addr.flat || '—'} />
@@ -893,13 +960,15 @@ function Field({
   label,
   value,
   accent,
+  title,
 }: {
   label: string;
   value: string;
   accent?: string;
+  title?: string;
 }) {
   return (
-    <div>
+    <div title={title}>
       <p className="mb-1 font-mono text-xs tracking-wider text-zinc-500 uppercase md:text-[10px]">
         {label}
       </p>

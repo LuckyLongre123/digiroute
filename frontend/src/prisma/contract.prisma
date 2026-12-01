@@ -29,6 +29,9 @@ model Address {
   passcode        String?
   isEphemeral     Boolean   @default(false)
   expiresAt       TimestamptzString?
+  isActive        Boolean   @default(true)
+  createdDevice   String?
+  userAgent       String?
   userId          String?
   user            User?     @relation(fields: [userId], references: [id])
   createdAt       TimestamptzString @default(now())

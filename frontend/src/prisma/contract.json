@@ -48,6 +48,13 @@
                   "kind": "scalar"
                 }
               },
+              "createdDevice": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "digipin": {
                 "nullable": false,
                 "type": {
@@ -104,6 +111,13 @@
                   "kind": "scalar"
                 }
               },
+              "isActive": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
               "isEphemeral": {
                 "nullable": false,
                 "type": {
@@ -153,6 +167,13 @@
                   "kind": "scalar"
                 }
               },
+              "userAgent": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "userId": {
                 "nullable": true,
                 "type": {
@@ -190,6 +211,9 @@
                 "createdAt": {
                   "column": "createdAt"
                 },
+                "createdDevice": {
+                  "column": "createdDevice"
+                },
                 "digipin": {
                   "column": "digipin"
                 },
@@ -214,6 +238,9 @@
                 "id": {
                   "column": "id"
                 },
+                "isActive": {
+                  "column": "isActive"
+                },
                 "isEphemeral": {
                   "column": "isEphemeral"
                 },
@@ -234,6 +261,9 @@
                 },
                 "updatedAt": {
                   "column": "updatedAt"
+                },
+                "userAgent": {
+                  "column": "userAgent"
                 },
                 "userId": {
                   "column": "userId"
@@ -594,6 +624,11 @@
                   "nativeType": "timestamptz",
                   "nullable": false
                 },
+                "createdDevice": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
                 "digipin": {
                   "codecId": "pg/text@1",
                   "nativeType": "text",
@@ -634,6 +669,15 @@
                   "nativeType": "text",
                   "nullable": false
                 },
+                "isActive": {
+                  "codecId": "pg/bool@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": true
+                  },
+                  "nativeType": "bool",
+                  "nullable": false
+                },
                 "isEphemeral": {
                   "codecId": "pg/bool@1",
                   "default": {
@@ -672,6 +716,11 @@
                   "codecId": "pg/timestamptz-string@1",
                   "nativeType": "timestamptz",
                   "nullable": false
+                },
+                "userAgent": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
                 },
                 "userId": {
                   "codecId": "pg/text@1",
@@ -935,7 +984,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "3cf0c57d21d7ffb07b1149e00776f6dd7a34256f0cb6d01e375e6699bb7acf1c"
+    "storageHash": "28f9bd197b8562f30e297f540d27c66ccb1550d39772590809500af7cd587896"
   },
   "execution": {
     "executionHash": "019ecf525517baa5961f59ba615250c8d230612763b2bc91d1ecf1b315646f46",

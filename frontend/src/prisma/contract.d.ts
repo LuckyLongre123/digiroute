@@ -34,7 +34,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'3cf0c57d21d7ffb07b1149e00776f6dd7a34256f0cb6d01e375e6699bb7acf1c'>;
+  StorageHashBase<'28f9bd197b8562f30e297f540d27c66ccb1550d39772590809500af7cd587896'>;
 export type ExecutionHash =
   ExecutionHashBase<'019ecf525517baa5961f59ba615250c8d230612763b2bc91d1ecf1b315646f46'>;
 export type ProfileHash =
@@ -259,6 +259,9 @@ export type FieldOutputTypes = {
       readonly passcode: CodecTypes['pg/text@1']['output'] | null;
       readonly isEphemeral: CodecTypes['pg/bool@1']['output'];
       readonly expiresAt: CodecTypes['pg/timestamptz-string@1']['output'] | null;
+      readonly isActive: CodecTypes['pg/bool@1']['output'];
+      readonly createdDevice: CodecTypes['pg/text@1']['output'] | null;
+      readonly userAgent: CodecTypes['pg/text@1']['output'] | null;
       readonly userId: CodecTypes['pg/text@1']['output'] | null;
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
@@ -314,6 +317,9 @@ export type FieldInputTypes = {
       readonly passcode: CodecTypes['pg/text@1']['input'] | null;
       readonly isEphemeral: CodecTypes['pg/bool@1']['input'];
       readonly expiresAt: CodecTypes['pg/timestamptz-string@1']['input'] | null;
+      readonly isActive: CodecTypes['pg/bool@1']['input'];
+      readonly createdDevice: CodecTypes['pg/text@1']['input'] | null;
+      readonly userAgent: CodecTypes['pg/text@1']['input'] | null;
       readonly userId: CodecTypes['pg/text@1']['input'] | null;
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
@@ -356,6 +362,7 @@ export type StorageColumnTypes = {
       readonly baseLat: CodecTypes['pg/float8@1']['output'];
       readonly baseLng: CodecTypes['pg/float8@1']['output'];
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly createdDevice: CodecTypes['pg/text@1']['output'] | null;
       readonly digipin: CodecTypes['pg/text@1']['output'];
       readonly doorwayPhotoUrl: CodecTypes['pg/text@1']['output'] | null;
       readonly entranceLat: CodecTypes['pg/float8@1']['output'];
@@ -364,6 +371,7 @@ export type StorageColumnTypes = {
       readonly flat: CodecTypes['pg/text@1']['output'] | null;
       readonly floor: CodecTypes['pg/text@1']['output'] | null;
       readonly id: CodecTypes['pg/text@1']['output'];
+      readonly isActive: CodecTypes['pg/bool@1']['output'];
       readonly isEphemeral: CodecTypes['pg/bool@1']['output'];
       readonly label: CodecTypes['pg/text@1']['output'] | null;
       readonly landmark: CodecTypes['pg/text@1']['output'] | null;
@@ -371,6 +379,7 @@ export type StorageColumnTypes = {
       readonly routingNotes: CodecTypes['pg/text@1']['output'] | null;
       readonly slug: CodecTypes['pg/text@1']['output'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
+      readonly userAgent: CodecTypes['pg/text@1']['output'] | null;
       readonly userId: CodecTypes['pg/text@1']['output'] | null;
     };
     readonly consentLog: {
@@ -411,6 +420,7 @@ export type StorageColumnInputTypes = {
       readonly baseLat: CodecTypes['pg/float8@1']['input'];
       readonly baseLng: CodecTypes['pg/float8@1']['input'];
       readonly createdAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly createdDevice: CodecTypes['pg/text@1']['input'] | null;
       readonly digipin: CodecTypes['pg/text@1']['input'];
       readonly doorwayPhotoUrl: CodecTypes['pg/text@1']['input'] | null;
       readonly entranceLat: CodecTypes['pg/float8@1']['input'];
@@ -419,6 +429,7 @@ export type StorageColumnInputTypes = {
       readonly flat: CodecTypes['pg/text@1']['input'] | null;
       readonly floor: CodecTypes['pg/text@1']['input'] | null;
       readonly id: CodecTypes['pg/text@1']['input'];
+      readonly isActive: CodecTypes['pg/bool@1']['input'];
       readonly isEphemeral: CodecTypes['pg/bool@1']['input'];
       readonly label: CodecTypes['pg/text@1']['input'] | null;
       readonly landmark: CodecTypes['pg/text@1']['input'] | null;
@@ -426,6 +437,7 @@ export type StorageColumnInputTypes = {
       readonly routingNotes: CodecTypes['pg/text@1']['input'] | null;
       readonly slug: CodecTypes['pg/text@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamptz-string@1']['input'];
+      readonly userAgent: CodecTypes['pg/text@1']['input'] | null;
       readonly userId: CodecTypes['pg/text@1']['input'] | null;
     };
     readonly consentLog: {
@@ -562,6 +574,25 @@ type ContractBase = Omit<
                 readonly expiresAt: {
                   readonly nativeType: 'timestamptz';
                   readonly codecId: 'pg/timestamptz-string@1';
+                  readonly nullable: true;
+                };
+                readonly isActive: {
+                  readonly nativeType: 'bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', true>;
+                  };
+                };
+                readonly createdDevice: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly userAgent: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
                   readonly nullable: true;
                 };
                 readonly userId: {
@@ -875,6 +906,18 @@ type ContractBase = Omit<
                   readonly codecId: 'pg/timestamptz-string@1';
                 };
               };
+              readonly isActive: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly createdDevice: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly userAgent: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly userId: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -925,6 +968,9 @@ type ContractBase = Omit<
                 readonly passcode: { readonly column: 'passcode' };
                 readonly isEphemeral: { readonly column: 'isEphemeral' };
                 readonly expiresAt: { readonly column: 'expiresAt' };
+                readonly isActive: { readonly column: 'isActive' };
+                readonly createdDevice: { readonly column: 'createdDevice' };
+                readonly userAgent: { readonly column: 'userAgent' };
                 readonly userId: { readonly column: 'userId' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly updatedAt: { readonly column: 'updatedAt' };

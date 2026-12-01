@@ -39,6 +39,9 @@ interface DbAddressRecord {
   doorwayPhotoUrl?: string | null;
   isEphemeral?: boolean;
   expiresAt?: string | Date | null;
+  isActive?: boolean;
+  createdDevice?: string | null;
+  userAgent?: string | null;
   userId?: string | null;
   createdAt?: string | Date;
   updatedAt?: string | Date;
@@ -95,6 +98,9 @@ export async function GET() {
       doorwayPhotoUrl: a.doorwayPhotoUrl,
       isEphemeral: a.isEphemeral,
       expiresAt: a.expiresAt ? String(a.expiresAt) : null,
+      isActive: a.isActive ?? true,
+      createdDevice: a.createdDevice ?? null,
+      userAgent: a.userAgent ?? null,
       userId: a.userId,
       createdAt: a.createdAt ? String(a.createdAt) : undefined,
       updatedAt: a.updatedAt ? String(a.updatedAt) : undefined,
@@ -108,11 +114,18 @@ export async function GET() {
     try {
       const content = await fs.readFile(LOCAL_STORAGE_FILE, 'utf-8');
       const parsed = JSON.parse(content) as AddressPayload[];
-      addresses = parsed.sort(
-        (a, b) =>
-          new Date(b.createdAt || 0).getTime() -
-          new Date(a.createdAt || 0).getTime()
-      );
+      addresses = parsed
+        .map((item) => ({
+          ...item,
+          isActive: item.isActive ?? true,
+          createdDevice: item.createdDevice ?? null,
+          userAgent: item.userAgent ?? null,
+        }))
+        .sort(
+          (a, b) =>
+            new Date(b.createdAt || 0).getTime() -
+            new Date(a.createdAt || 0).getTime()
+        );
     } catch {
       addresses = [];
     }

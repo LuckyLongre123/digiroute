@@ -21,9 +21,21 @@ export interface AddressPayload {
   passcode?: string | null;
   isEphemeral?: boolean;
   expiresAt?: string | null;
+  isActive?: boolean;
+  createdDevice?: string | null;
+  userAgent?: string | null;
   userId?: string | null;
   createdAt?: string;
   updatedAt?: string;
+}
+
+function normalizeAddressRecord(record: AddressPayload): AddressPayload {
+  return {
+    ...record,
+    isActive: record.isActive ?? true,
+    createdDevice: record.createdDevice ?? null,
+    userAgent: record.userAgent ?? null,
+  };
 }
 
 const LOCAL_STORAGE_DIR = path.join(process.cwd(), 'src', 'data');
@@ -42,7 +54,7 @@ async function ensureLocalStorage(): Promise<void> {
       const content = await fs.readFile(LOCAL_STORAGE_FILE, 'utf-8');
       const list: AddressPayload[] = JSON.parse(content);
       for (const item of list) {
-        addressMemoryCache.set(item.slug, item);
+        addressMemoryCache.set(item.slug, normalizeAddressRecord(item));
       }
     } catch {
       await fs.writeFile(
@@ -82,6 +94,9 @@ export async function saveAddress(
     passcode: payload.passcode || null,
     isEphemeral: isGuest ? true : (payload.isEphemeral ?? false),
     expiresAt: payload.expiresAt || null,
+    isActive: payload.isActive ?? true,
+    createdDevice: payload.createdDevice ?? null,
+    userAgent: payload.userAgent ?? null,
     userId: ownerId,
     createdAt: payload.createdAt || now,
     updatedAt: payload.updatedAt || now,
@@ -109,6 +124,9 @@ export async function saveAddress(
       passcode: addressRecord.passcode,
       isEphemeral: isGuest ? true : (addressRecord.isEphemeral ?? false),
       expiresAt: addressRecord.expiresAt,
+      isActive: addressRecord.isActive ?? true,
+      createdDevice: addressRecord.createdDevice ?? null,
+      userAgent: addressRecord.userAgent ?? null,
       userId: ownerId,
       updatedAt: addressRecord.updatedAt || now,
     });
@@ -171,6 +189,9 @@ export async function getAddressBySlug(
         passcode: record.passcode,
         isEphemeral: record.isEphemeral,
         expiresAt: record.expiresAt,
+        isActive: record.isActive ?? true,
+        createdDevice: record.createdDevice ?? null,
+        userAgent: record.userAgent ?? null,
         userId: record.userId,
         createdAt: record.createdAt,
         updatedAt: record.updatedAt,
@@ -182,10 +203,10 @@ export async function getAddressBySlug(
 
   // 2. Check in-memory cache
   if (addressMemoryCache.has(slug)) {
-    return addressMemoryCache.get(slug)!;
+    return normalizeAddressRecord(addressMemoryCache.get(slug)!);
   }
   for (const item of addressMemoryCache.values()) {
-    if (item.id === slug) return item;
+    if (item.id === slug) return normalizeAddressRecord(item);
   }
 
   // 3. Check local file
@@ -195,8 +216,9 @@ export async function getAddressBySlug(
     const list: AddressPayload[] = JSON.parse(content);
     const found = list.find((item) => item.slug === slug || item.id === slug);
     if (found) {
-      addressMemoryCache.set(found.slug, found);
-      return found;
+      const normalized = normalizeAddressRecord(found);
+      addressMemoryCache.set(normalized.slug, normalized);
+      return normalized;
     }
   } catch {
     // ignore
@@ -249,6 +271,9 @@ export async function getUserAddressBySlugOrId(
         passcode: record.passcode,
         isEphemeral: record.isEphemeral,
         expiresAt: record.expiresAt,
+        isActive: record.isActive ?? true,
+        createdDevice: record.createdDevice ?? null,
+        userAgent: record.userAgent ?? null,
         userId: record.userId,
         createdAt: record.createdAt,
         updatedAt: record.updatedAt,
@@ -266,7 +291,7 @@ export async function getUserAddressBySlugOrId(
       item.userId === trimmedUserId &&
       (item.slug === trimmedTarget || item.id === trimmedTarget)
     ) {
-      return item;
+      return normalizeAddressRecord(item);
     }
   }
 
@@ -281,8 +306,9 @@ export async function getUserAddressBySlugOrId(
         (item.slug === trimmedTarget || item.id === trimmedTarget)
     );
     if (found) {
-      addressMemoryCache.set(found.slug, found);
-      return found;
+      const normalized = normalizeAddressRecord(found);
+      addressMemoryCache.set(normalized.slug, normalized);
+      return normalized;
     }
   } catch {
     // ignore
@@ -325,6 +351,9 @@ export async function getUserAddresses(
         passcode: record.passcode,
         isEphemeral: record.isEphemeral,
         expiresAt: record.expiresAt,
+        isActive: record.isActive ?? true,
+        createdDevice: record.createdDevice ?? null,
+        userAgent: record.userAgent ?? null,
         userId: record.userId,
         createdAt: record.createdAt,
         updatedAt: record.updatedAt,
@@ -344,6 +373,7 @@ export async function getUserAddresses(
     const list: AddressPayload[] = JSON.parse(content);
     return list
       .filter((item) => item.userId === userId)
+      .map(normalizeAddressRecord)
       .sort(
         (a, b) =>
           new Date(b.createdAt || 0).getTime() -
@@ -373,14 +403,40 @@ export async function updateUserAddress(
     return null;
   }
 
+  const sanitizedUpdates: Partial<
+    Pick<
+      AddressPayload,
+      'label' | 'floor' | 'flat' | 'landmark' | 'routingNotes' | 'expiresAt'
+    >
+  > = {};
+
+  if (updates.label !== undefined) sanitizedUpdates.label = updates.label;
+  if (updates.floor !== undefined) sanitizedUpdates.floor = updates.floor;
+  if (updates.flat !== undefined) sanitizedUpdates.flat = updates.flat;
+  if (updates.expiresAt !== undefined) {
+    sanitizedUpdates.expiresAt = updates.expiresAt;
+  }
+
+  if (updates.landmark !== undefined) {
+    const normalizedLandmark = updates.landmark?.trim() || null;
+    sanitizedUpdates.landmark = normalizedLandmark;
+    if (updates.routingNotes === undefined) {
+      sanitizedUpdates.routingNotes = normalizedLandmark;
+    }
+  }
+
+  if (updates.routingNotes !== undefined) {
+    sanitizedUpdates.routingNotes = updates.routingNotes?.trim() || null;
+  }
+
   const isEphemeral =
-    updates.expiresAt !== undefined
-      ? Boolean(updates.expiresAt)
+    sanitizedUpdates.expiresAt !== undefined
+      ? Boolean(sanitizedUpdates.expiresAt)
       : existing.isEphemeral;
 
   const updated: AddressPayload = {
     ...existing,
-    ...updates,
+    ...sanitizedUpdates,
     isEphemeral,
     updatedAt: new Date().toISOString(),
   };
@@ -395,7 +451,7 @@ export async function updateUserAddress(
       landmark: updated.landmark,
       routingNotes: updated.routingNotes,
     };
-    if (updates.expiresAt !== undefined) {
+    if (sanitizedUpdates.expiresAt !== undefined) {
       dbUpdates.expiresAt = updated.expiresAt;
       dbUpdates.isEphemeral = isEphemeral;
     }
@@ -406,6 +462,7 @@ export async function updateUserAddress(
 
   try {
     await ensureLocalStorage();
+    addressMemoryCache.set(updated.slug, updated);
     const currentList = Array.from(addressMemoryCache.values());
     await fs.writeFile(
       LOCAL_STORAGE_FILE,
@@ -456,6 +513,7 @@ export async function updateAddressPhotoInDb(
 
   try {
     await ensureLocalStorage();
+    addressMemoryCache.set(updated.slug, updated);
     const currentList = Array.from(addressMemoryCache.values());
     await fs.writeFile(
       LOCAL_STORAGE_FILE,
@@ -785,6 +843,77 @@ export async function updateAddressExpiryInDb(
   }
 
   return updated;
+}
+
+export type AdminUpdateAddressResult =
+  | { status: 'ok'; address: AddressPayload }
+  | { status: 'not_found' }
+  | { status: 'error' };
+
+/**
+ * Admin-level address update synchronizing PostgreSQL, addressMemoryCache, and local JSON fallback.
+ */
+export async function adminUpdateAddressInDb(
+  slug: string,
+  updates: Partial<
+    Pick<
+      AddressPayload,
+      'label' | 'floor' | 'flat' | 'landmark' | 'routingNotes' | 'isActive' | 'expiresAt' | 'isEphemeral'
+    >
+  >
+): Promise<AdminUpdateAddressResult> {
+  const existing = await getAddressBySlug(slug);
+  if (!existing) {
+    return { status: 'not_found' };
+  }
+
+  const sanitizedUpdates: Partial<AddressPayload> = {};
+  if (updates.label !== undefined) sanitizedUpdates.label = updates.label;
+  if (updates.floor !== undefined) sanitizedUpdates.floor = updates.floor;
+  if (updates.flat !== undefined) sanitizedUpdates.flat = updates.flat;
+  if (updates.landmark !== undefined) sanitizedUpdates.landmark = updates.landmark;
+  if (updates.routingNotes !== undefined) sanitizedUpdates.routingNotes = updates.routingNotes;
+  if (updates.isActive !== undefined) sanitizedUpdates.isActive = updates.isActive;
+  if (updates.expiresAt !== undefined) sanitizedUpdates.expiresAt = updates.expiresAt;
+  if (updates.isEphemeral !== undefined) sanitizedUpdates.isEphemeral = updates.isEphemeral;
+
+  const updated: AddressPayload = {
+    ...existing,
+    ...sanitizedUpdates,
+    updatedAt: new Date().toISOString(),
+  };
+
+  let dbOk = false;
+  let fileOk = false;
+
+  addressMemoryCache.set(updated.slug, updated);
+
+  try {
+    await db.orm.public.Address.where({ slug: updated.slug }).update(sanitizedUpdates);
+    dbOk = true;
+  } catch (err) {
+    console.warn('[Admin Update Address] DB update failed:', err);
+  }
+
+  try {
+    await ensureLocalStorage();
+    addressMemoryCache.set(updated.slug, updated);
+    const currentList = Array.from(addressMemoryCache.values());
+    await fs.writeFile(
+      LOCAL_STORAGE_FILE,
+      JSON.stringify(currentList, null, 2),
+      'utf-8'
+    );
+    fileOk = true;
+  } catch (fileErr) {
+    console.error('[Storage] Error writing admin address update to local file:', fileErr);
+  }
+
+  if (!dbOk && !fileOk) {
+    return { status: 'error' };
+  }
+
+  return { status: 'ok', address: updated };
 }
 
 export { db };

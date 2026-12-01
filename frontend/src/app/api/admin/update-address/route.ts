@@ -1,16 +1,7 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { getAdminSession } from '@/lib/adminAuth';
-import { db } from '@/prisma/db';
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import type { AddressPayload } from '@/lib/prisma';
-
-const LOCAL_STORAGE_FILE = path.join(
-  process.cwd(),
-  'src',
-  'data',
-  'addresses.json'
-);
+import { adminUpdateAddressInDb, type AddressPayload } from '@/lib/prisma';
 
 /**
  * PATCH /api/admin/update-address
@@ -34,18 +25,29 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const allowedFields = [
-      'label',
-      'floor',
-      'flat',
-      'landmark',
-      'routingNotes',
-    ];
-    const sanitized: Record<string, unknown> = {};
-    for (const key of allowedFields) {
-      if (key in updates) {
-        sanitized[key] = updates[key] ?? null;
-      }
+    const sanitized: Partial<
+      Pick<
+        AddressPayload,
+        | 'label'
+        | 'floor'
+        | 'flat'
+        | 'landmark'
+        | 'routingNotes'
+        | 'isActive'
+        | 'expiresAt'
+        | 'isEphemeral'
+      >
+    > = {};
+
+    if ('label' in updates) sanitized.label = updates.label ?? null;
+    if ('floor' in updates) sanitized.floor = updates.floor ?? null;
+    if ('flat' in updates) sanitized.flat = updates.flat ?? null;
+    if ('landmark' in updates) sanitized.landmark = updates.landmark ?? null;
+    if ('routingNotes' in updates) sanitized.routingNotes = updates.routingNotes ?? null;
+
+    // Handle isActive toggle
+    if (typeof updates.isActive === 'boolean') {
+      sanitized.isActive = updates.isActive;
     }
 
     // Handle expiresAt and isEphemeral
@@ -66,31 +68,27 @@ export async function PATCH(request: Request) {
       }
     }
 
-    // Update in DB
-    try {
-      await db.orm.public.Address.where({ slug }).update(sanitized);
-    } catch (err) {
-      console.warn('[Admin Update Address] DB update failed:', err);
+    const result = await adminUpdateAddressInDb(String(slug), sanitized);
+    if (result.status === 'not_found') {
+      return NextResponse.json({ error: 'Address not found.' }, { status: 404 });
+    }
+    if (result.status === 'error') {
+      return NextResponse.json(
+        { error: 'Failed to persist address update.' },
+        { status: 500 }
+      );
     }
 
-    // Update in local file
     try {
-      const content = await fs.readFile(LOCAL_STORAGE_FILE, 'utf-8');
-      const list = JSON.parse(content) as AddressPayload[];
-      const idx = list.findIndex((a) => a.slug === slug);
-      if (idx !== -1) {
-        list[idx] = { ...list[idx], ...sanitized };
-        await fs.writeFile(
-          LOCAL_STORAGE_FILE,
-          JSON.stringify(list, null, 2),
-          'utf-8'
-        );
-      }
+      revalidatePath('/a/' + result.address.slug);
+      revalidatePath('/api/address/' + result.address.slug);
+      revalidatePath('/admin/overview');
+      revalidatePath('/dashboard', 'layout');
     } catch {
-      // ignore
+      // Non-blocking revalidation
     }
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, address: result.address });
   } catch (err) {
     console.error('[Admin Update Address] Error:', err);
     return NextResponse.json(
