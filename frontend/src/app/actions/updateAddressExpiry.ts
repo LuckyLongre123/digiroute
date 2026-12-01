@@ -1,15 +1,40 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { updateAddressExpiryInDb } from '@/lib/prisma';
+import { getSession } from '@/lib/auth';
+import { evaluateClaimEligibility } from '@/lib/address/ownership';
+import {
+  claimAndMakePermanentInDb,
+  getAddressBySlug,
+  updateAddressExpiryInDb,
+} from '@/lib/prisma';
 
 export async function updateAddressExpiry(
   addressId: string,
   expiryValue: string
 ) {
   try {
-    if (!addressId || typeof addressId !== 'string') {
+    if (!addressId || typeof addressId !== 'string' || !addressId.trim()) {
       return { success: false, error: 'Missing address identifier.' };
+    }
+
+    const existing = await getAddressBySlug(addressId.trim());
+    if (!existing) {
+      return { success: false, error: 'Address not found in database.' };
+    }
+
+    const session = await getSession();
+    if (
+      existing.userId &&
+      (!session?.user?.id ||
+        evaluateClaimEligibility(existing.userId, session.user.id) ===
+          'forbidden')
+    ) {
+      return {
+        success: false,
+        status: 403,
+        error: 'Forbidden: You do not own this address.',
+      };
     }
 
     let expiresAt: string | null = null;
@@ -49,8 +74,58 @@ export async function updateAddressExpiry(
       isEphemeral = true;
     }
 
+    if (isEphemeral === false) {
+      if (!session?.user?.id) {
+        return {
+          success: false,
+          status: 401,
+          requiresAuth: true,
+          error: 'Authentication required to make an address permanent.',
+        };
+      }
+
+      const claimResult = await claimAndMakePermanentInDb(
+        existing.slug,
+        session.user.id
+      );
+      if (claimResult.status === 'forbidden') {
+        return {
+          success: false,
+          status: 403,
+          error: 'Forbidden: You do not own this address.',
+        };
+      }
+      if (claimResult.status === 'not_found') {
+        return { success: false, error: 'Address not found in database.' };
+      }
+
+      const permanentAddress = claimResult.address;
+      try {
+        revalidatePath('/dashboard');
+        revalidatePath('/dashboard', 'layout');
+        revalidatePath(`/dashboard/address/${permanentAddress.slug}`);
+        if (permanentAddress.id && permanentAddress.id !== permanentAddress.slug) {
+          revalidatePath(`/dashboard/address/${permanentAddress.id}`);
+        }
+        revalidatePath(`/a/${permanentAddress.slug}`);
+        revalidatePath('/create/success');
+        revalidatePath('/create/qr');
+        revalidatePath('/admin/overview');
+      } catch {
+        // Non-blocking cache revalidation
+      }
+
+      return {
+        success: true,
+        slug: permanentAddress.slug,
+        expiresAt: permanentAddress.expiresAt,
+        isEphemeral: permanentAddress.isEphemeral,
+        label: expiryValue,
+      };
+    }
+
     const updated = await updateAddressExpiryInDb(
-      addressId,
+      existing.slug,
       expiresAt,
       isEphemeral
     );
@@ -59,9 +134,15 @@ export async function updateAddressExpiry(
     }
 
     try {
+      revalidatePath('/dashboard');
+      revalidatePath('/dashboard', 'layout');
+      revalidatePath(`/dashboard/address/${updated.slug}`);
+      if (updated.id && updated.id !== updated.slug) {
+        revalidatePath(`/dashboard/address/${updated.id}`);
+      }
       revalidatePath(`/a/${updated.slug}`);
       revalidatePath('/create/success');
-      revalidatePath('/dashboard', 'layout');
+      revalidatePath('/create/qr');
       revalidatePath('/admin/overview');
     } catch {
       // Non-blocking cache revalidation

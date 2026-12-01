@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { nanoid } from 'nanoid';
 import { db } from '@/prisma/db';
+import { evaluateClaimEligibility } from '@/lib/address/ownership';
 
 export interface AddressPayload {
   id?: string;
@@ -193,6 +194,92 @@ export async function getAddressBySlug(
     const content = await fs.readFile(LOCAL_STORAGE_FILE, 'utf-8');
     const list: AddressPayload[] = JSON.parse(content);
     const found = list.find((item) => item.slug === slug || item.id === slug);
+    if (found) {
+      addressMemoryCache.set(found.slug, found);
+      return found;
+    }
+  } catch {
+    // ignore
+  }
+
+  return null;
+}
+
+/**
+ * Retrieve an address belonging strictly to a specific user, matched by either slug or id.
+ * Never returns unowned (userId: null) or cross-user records.
+ */
+export async function getUserAddressBySlugOrId(
+  userId: string,
+  slugOrId: string
+): Promise<AddressPayload | null> {
+  const trimmedUserId = typeof userId === 'string' ? userId.trim() : '';
+  const trimmedTarget = typeof slugOrId === 'string' ? slugOrId.trim() : '';
+  if (!trimmedUserId || !trimmedTarget) {
+    return null;
+  }
+
+  // 1. Try Prisma 8 PostgreSQL strictly scoped by userId AND (slug OR id)
+  try {
+    let record = await db.orm.public.Address.where({
+      slug: trimmedTarget,
+      userId: trimmedUserId,
+    }).first();
+    if (!record) {
+      record = await db.orm.public.Address.where({
+        id: trimmedTarget,
+        userId: trimmedUserId,
+      }).first();
+    }
+    if (record && record.userId === trimmedUserId) {
+      const mapped: AddressPayload = {
+        id: record.id,
+        slug: record.slug,
+        digipin: record.digipin,
+        baseLat: record.baseLat,
+        baseLng: record.baseLng,
+        entranceLat: record.entranceLat,
+        entranceLng: record.entranceLng,
+        floor: record.floor,
+        flat: record.flat,
+        landmark: record.landmark,
+        label: record.label,
+        routingNotes: record.routingNotes,
+        doorwayPhotoUrl: record.doorwayPhotoUrl,
+        passcode: record.passcode,
+        isEphemeral: record.isEphemeral,
+        expiresAt: record.expiresAt,
+        userId: record.userId,
+        createdAt: record.createdAt,
+        updatedAt: record.updatedAt,
+      };
+      addressMemoryCache.set(mapped.slug, mapped);
+      return mapped;
+    }
+  } catch {
+    // Database offline or query error, fall through to cache/file
+  }
+
+  // 2. Check in-memory cache strictly scoped by userId
+  for (const item of addressMemoryCache.values()) {
+    if (
+      item.userId === trimmedUserId &&
+      (item.slug === trimmedTarget || item.id === trimmedTarget)
+    ) {
+      return item;
+    }
+  }
+
+  // 3. Check user addresses / local storage fallback strictly scoped by userId
+  try {
+    await ensureLocalStorage();
+    const content = await fs.readFile(LOCAL_STORAGE_FILE, 'utf-8');
+    const list: AddressPayload[] = JSON.parse(content);
+    const found = list.find(
+      (item) =>
+        item.userId === trimmedUserId &&
+        (item.slug === trimmedTarget || item.id === trimmedTarget)
+    );
     if (found) {
       addressMemoryCache.set(found.slug, found);
       return found;
@@ -510,7 +597,7 @@ export async function claimAddressForUser(
   if (!existing) return null;
 
   // Strict constraint: Address must be unclaimed (userId IS NULL) or already belong to this user
-  if (existing.userId && existing.userId !== userId) {
+  if (evaluateClaimEligibility(existing.userId, userId) === 'forbidden') {
     console.warn(
       `[claimAddressForUser] Address ${existing.slug} is already claimed by user ${existing.userId}`
     );
@@ -547,9 +634,10 @@ export async function claimAddressForUser(
     );
   }
 
-  // 3. Persist update to local file storage
+  // 3. Persist update to local file storage (ensureLocalStorage before set so hydration never clobbers claim)
   try {
     await ensureLocalStorage();
+    addressMemoryCache.set(claimed.slug, claimed);
     const currentList = Array.from(addressMemoryCache.values());
     await fs.writeFile(
       LOCAL_STORAGE_FILE,
@@ -564,6 +652,82 @@ export async function claimAddressForUser(
   }
 
   return claimed;
+}
+
+export type ClaimPermanentDbResult =
+  | { status: 'ok'; address: AddressPayload }
+  | { status: 'not_found' }
+  | { status: 'forbidden' };
+
+/**
+ * Atomically and idempotently claim an address for userId and mark it permanent
+ * (expiresAt = null, isEphemeral = false). Rejects cross-user ownership without mutation.
+ */
+export async function claimAndMakePermanentInDb(
+  slugOrId: string,
+  userId: string
+): Promise<ClaimPermanentDbResult> {
+  const trimmedTarget = typeof slugOrId === 'string' ? slugOrId.trim() : '';
+  const trimmedUserId = typeof userId === 'string' ? userId.trim() : '';
+  if (!trimmedTarget || !trimmedUserId) {
+    return { status: 'not_found' };
+  }
+
+  const existing = await getAddressBySlug(trimmedTarget);
+  if (!existing) {
+    return { status: 'not_found' };
+  }
+
+  if (evaluateClaimEligibility(existing.userId, trimmedUserId) === 'forbidden') {
+    console.warn(
+      `[claimAndMakePermanentInDb] Forbidden claim attempt on ${existing.slug} owned by ${existing.userId}`
+    );
+    return { status: 'forbidden' };
+  }
+
+  const updated: AddressPayload = {
+    ...existing,
+    userId: trimmedUserId,
+    expiresAt: null,
+    isEphemeral: false,
+    updatedAt: new Date().toISOString(),
+  };
+
+  // 1. Update in-memory cache immediately
+  addressMemoryCache.set(updated.slug, updated);
+
+  // 2. Persist update to PostgreSQL via Prisma 8
+  try {
+    await db.orm.public.Address.where({ slug: updated.slug }).update({
+      userId: trimmedUserId,
+      expiresAt: null,
+      isEphemeral: false,
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn(
+      `[Prisma 8] Database update error for permanent claim (${message}). Retaining file & cache state.`
+    );
+  }
+
+  // 3. Persist update to local file storage (ensureLocalStorage before set so hydration never clobbers)
+  try {
+    await ensureLocalStorage();
+    addressMemoryCache.set(updated.slug, updated);
+    const currentList = Array.from(addressMemoryCache.values());
+    await fs.writeFile(
+      LOCAL_STORAGE_FILE,
+      JSON.stringify(currentList, null, 2),
+      'utf-8'
+    );
+  } catch (fileErr) {
+    console.error(
+      '[Storage] Error writing permanent claimed address to local file:',
+      fileErr
+    );
+  }
+
+  return { status: 'ok', address: updated };
 }
 
 /**
@@ -603,9 +767,10 @@ export async function updateAddressExpiryInDb(
     );
   }
 
-  // 3. Persist update to local file storage
+  // 3. Persist update to local file storage (ensureLocalStorage before set so hydration never clobbers)
   try {
     await ensureLocalStorage();
+    addressMemoryCache.set(updated.slug, updated);
     const currentList = Array.from(addressMemoryCache.values());
     await fs.writeFile(
       LOCAL_STORAGE_FILE,

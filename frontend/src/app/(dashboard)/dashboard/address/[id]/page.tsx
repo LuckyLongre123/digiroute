@@ -1,6 +1,8 @@
+export const dynamic = 'force-dynamic';
+
 import { notFound, redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
-import { getAddressBySlug, getUserAddresses } from '@/lib/prisma';
+import { getUserAddressBySlugOrId } from '@/lib/prisma';
 import { EditMicroAddressView } from '@/components/dashboard/EditMicroAddressView';
 
 interface AddressPageProps {
@@ -14,16 +16,11 @@ export default async function AddressDetailPage({ params }: AddressPageProps) {
   const { id } = await params;
   const session = await getSession();
   if (!session?.user?.id) {
-    redirect('/');
+    redirect(`/login?callbackUrl=${encodeURIComponent(`/dashboard/address/${id}`)}`);
   }
 
-  // Load address by slug or find by ID in user's addresses
-  let addressRecord = await getAddressBySlug(id);
-  if (!addressRecord) {
-    const userAddresses = await getUserAddresses(session.user.id);
-    addressRecord =
-      userAddresses.find((a) => a.id === id || a.slug === id) || null;
-  }
+  // Strictly scope lookup to (slug OR id) AND userId === session.user.id
+  const addressRecord = await getUserAddressBySlugOrId(session.user.id, id);
 
   // Strict User Data Isolation: Ensure user strictly owns this address
   if (!addressRecord || addressRecord.userId !== session.user.id) {
