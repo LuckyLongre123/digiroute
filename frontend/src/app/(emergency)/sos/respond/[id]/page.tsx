@@ -14,6 +14,10 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import type { MapMarkerItem } from '@/components/ui/MapplsMap';
+import {
+  decodeResponderCoordinates,
+  formatCoordinates,
+} from '@/lib/sos/geolocation';
 
 const DynamicMapplsMap = dynamic(
   () => import('@/components/ui/MapplsMap').then((mod) => mod.MapplsMap),
@@ -21,7 +25,7 @@ const DynamicMapplsMap = dynamic(
     ssr: false,
     loading: () => (
       <div className="flex h-full w-full items-center justify-center bg-zinc-100 dark:bg-zinc-900">
-        <span className="font-mono text-xs text-zinc-500 animate-pulse">
+        <span className="animate-pulse font-mono text-xs text-zinc-500">
           Initializing Map &amp; GPS...
         </span>
       </div>
@@ -37,24 +41,71 @@ interface PageProps {
  * /sos/respond/[id]: Community Helper / Responder Navigation View
  *
  * Emergency Navigation Architecture:
- * 1. Reusable Mappls Map Canvas with real daytime vector styling and Mappls SDK.
- * 2. Visual Center Offset: Markers offset upward to prevent collision with bottom card.
- * 3. Clean Floating Bottom Sheet: bg-white/95 backdrop-blur-md shadow-xl with subtle red accent border-t.
- * 4. Primary "Navigate to Victim" turn-by-turn GPS action.
- * 5. Strict Anti-Slop: Geist sans-serif, title-case labels, zero em-dashes.
+ * 1. Decodes victim's DIGIPIN strictly via @/lib/digipin (zero hardcoded fallback coordinates).
+ * 2. Reusable Mappls Map Canvas with real daytime vector styling and Mappls SDK.
+ * 3. Visual Center Offset: Markers offset upward to prevent collision with bottom card.
+ * 4. Clean Floating Bottom Sheet: bg-white/95 backdrop-blur-md shadow-xl with subtle red accent border-t.
+ * 5. Primary "Navigate to Victim" turn-by-turn GPS action.
+ * 6. Strict Anti-Slop: Geist sans-serif, title-case labels, zero em-dashes.
  */
 export default function CommunityResponderPage({ params }: PageProps) {
   const resolvedParams = use(params);
-  const rawId = resolvedParams.id;
-  const digipin = rawId ? rawId.toUpperCase() : '4M8K-9P2L-1X';
+  let decodedParam = resolvedParams.id || '';
+  try {
+    decodedParam = decodeURIComponent(decodedParam);
+  } catch {
+    decodedParam = resolvedParams.id || '';
+  }
 
+  const decoded = decodeResponderCoordinates(decodedParam);
   const [hasAcknowledged, setHasAcknowledged] = useState(false);
 
-  // Victim's emergency coordinates
-  const victimLat = 28.6139;
-  const victimLng = 77.209;
+  if (!decoded.valid || decoded.lat === null || decoded.lng === null) {
+    return (
+      <div className="bg-background text-foreground flex min-h-[100dvh] w-full flex-col items-center justify-center px-4 font-sans select-none">
+        <div className="w-full max-w-md space-y-4 rounded-[4px] border border-t-2 border-zinc-200 border-t-red-500 bg-white p-6 shadow-md">
+          <div className="flex items-center gap-2 text-xs font-bold tracking-wide text-red-600 uppercase">
+            <ShieldAlert className="h-4 w-4 shrink-0" />
+            <span>Invalid SOS Beacon</span>
+          </div>
+          <h1 className="font-sans text-lg font-bold tracking-tight text-zinc-900">
+            Unable to Resolve Emergency DIGIPIN
+          </h1>
+          <p className="font-sans text-sm leading-relaxed text-zinc-600">
+            The responder beacon code{' '}
+            <span className="font-mono font-semibold text-zinc-900">
+              {decoded.digipin || 'UNKNOWN'}
+            </span>{' '}
+            is invalid or unavailable. Return to the live SOS beacon or dial 112
+            immediately.
+          </p>
+          <div className="grid grid-cols-2 gap-2 pt-2">
+            <Link
+              href="/sos"
+              className="flex items-center justify-center gap-1.5 rounded-[4px] border border-zinc-200 bg-zinc-100 px-3 py-2.5 text-xs font-semibold text-zinc-800 transition-colors hover:bg-zinc-200"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Back to SOS</span>
+            </Link>
+            <a
+              href="tel:112"
+              className="flex items-center justify-center gap-1.5 rounded-[4px] bg-amber-400 px-3 py-2.5 text-xs font-bold text-slate-900 transition-opacity hover:opacity-95"
+            >
+              <PhoneCall className="h-3.5 w-3.5" />
+              <span>Call 112 Hotline</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
-  // Helper's current coordinates (~80m away)
+  const digipin = decoded.digipin;
+  const victimLat = decoded.lat;
+  const victimLng = decoded.lng;
+  const formattedVictimCoords = formatCoordinates(victimLat, victimLng);
+
+  // Helper's approximate nearby coordinates (~80m offset for local responder visualization)
   const helperLat = victimLat - 0.0007;
   const helperLng = victimLng - 0.0005;
   const distanceMeters = 80;
@@ -168,7 +219,7 @@ export default function CommunityResponderPage({ params }: PageProps) {
                 {digipin}
               </span>
               <span className="font-mono text-[10px] text-zinc-500">
-                {victimLat.toFixed(4)}° N, {victimLng.toFixed(4)}° E
+                {formattedVictimCoords}
               </span>
             </div>
           </div>
