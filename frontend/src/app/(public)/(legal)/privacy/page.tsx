@@ -1,4 +1,4 @@
-import { ArrowLeft, ShieldCheck } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
@@ -22,32 +22,7 @@ const linkClass =
 
 export default function PrivacyPolicyPage() {
   return (
-    <div className="animate-in fade-in space-y-10 py-6 duration-150 md:py-10">
-      {/* Back nav */}
-      <div>
-        <Link
-          href="/"
-          className="pressable text-muted-foreground hover:text-foreground inline-flex items-center gap-2 text-xs font-medium transition-colors md:text-sm"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>Back to Home</span>
-        </Link>
-      </div>
-
-      {/* Header */}
-      <header className="space-y-3">
-        <h1 className="text-foreground text-2xl leading-tight font-bold tracking-tight md:text-4xl">
-          Privacy Policy
-        </h1>
-        <p className="text-muted-foreground text-xs md:text-sm">
-          Last updated:{' '}
-          <time dateTime="2026-12-01" className="text-foreground font-semibold">
-            1 December 2026
-          </time>
-          . Effective immediately for all DigiRoute services.
-        </p>
-      </header>
-
+    <div className="animate-in fade-in space-y-10 duration-150">
       {/* Foundational Principle */}
       <section className="bg-primary/5 border-primary/20 rounded border p-5 md:p-6">
         <div className="text-primary mb-2 text-xs font-semibold tracking-wider uppercase">
