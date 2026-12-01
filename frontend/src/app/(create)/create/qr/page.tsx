@@ -1,5 +1,7 @@
 'use client';
 
+import { getSessionAction } from '@/app/actions/auth';
+import { makeAddressPermanentAction } from '@/app/actions/claimAddress';
 import {
   getQrAddressAction,
   type QrAddressData,
@@ -18,17 +20,20 @@ import {
   Clock,
   Download,
   Edit2,
+  Loader2,
   Share2,
 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   Suspense,
+  useCallback,
   useEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
+import { toast } from 'sonner';
 
 const emptySubscribe = () => () => { };
 function useMounted() {
@@ -98,14 +103,23 @@ function CreateQrBadgeContent() {
   const storeDigipin = useAddressStore((state) => state.digipin);
   const storeMetadata = useAddressStore((state) => state.metadata);
   const setMetadata = useAddressStore((state) => state.setMetadata);
+  const setExpiresAt = useAddressStore((state) => state.setExpiresAt);
+  const setIsEphemeral = useAddressStore((state) => state.setIsEphemeral);
+  const setIsSaved = useAddressStore((state) => state.setIsSaved);
+  const setSaveToAccount = useAddressStore((state) => state.setSaveToAccount);
 
-  // Safely resolve slug from query params or Zustand store
+  // Safely resolve slug & optional auto-action from query params or Zustand store
   const slugFromParam = searchParams ? searchParams.get('slug') : null;
+  const actionParam = searchParams ? searchParams.get('action') : null;
   const activeSlug = slugFromParam || storeSlug || '';
 
   const [isLoadingAddress, setIsLoadingAddress] = useState(true);
   const [addressData, setAddressData] = useState<QrAddressData | null>(null);
   const [isNotFound, setIsNotFound] = useState(false);
+
+  const [isMakingPermanent, setIsMakingPermanent] = useState(false);
+  const isMakingPermanentRef = useRef(false);
+  const autoActionRanRef = useRef(false);
 
   const [tag, setTag] = useState(
     storeMetadata?.customTag || storeMetadata?.label || 'HOME'
@@ -225,6 +239,87 @@ function CreateQrBadgeContent() {
     setIsEditingTag(false);
     setMetadata({ customTag: tag });
   };
+
+  const executeMakePermanent = useCallback(
+    async (targetSlug: string) => {
+      if (!targetSlug || isMakingPermanentRef.current) return;
+      isMakingPermanentRef.current = true;
+      setIsMakingPermanent(true);
+
+      try {
+        const sessionRes = await getSessionAction();
+        if (!sessionRes?.user) {
+          const callbackTarget = `/create/qr?slug=${encodeURIComponent(targetSlug)}&action=make-permanent`;
+          router.push(
+            `/login?callbackUrl=${encodeURIComponent(callbackTarget)}`
+          );
+          return;
+        }
+
+        const result = await makeAddressPermanentAction(targetSlug);
+        if (result.requiresAuth || result.status === 401) {
+          const callbackTarget = `/create/qr?slug=${encodeURIComponent(targetSlug)}&action=make-permanent`;
+          router.push(
+            `/login?callbackUrl=${encodeURIComponent(callbackTarget)}`
+          );
+          return;
+        }
+
+        if (!result.success) {
+          toast.error(result.error || 'Could not save address permanently.');
+          isMakingPermanentRef.current = false;
+          setIsMakingPermanent(false);
+          return;
+        }
+
+        const finalSlug = result.address?.slug || targetSlug;
+        if (storeSlug === finalSlug) {
+          setExpiresAt(null);
+          setIsEphemeral(false);
+          setIsSaved(true);
+          setSaveToAccount(true);
+        }
+
+        toast.success('Address saved permanently to your Address Book!');
+        router.push(`/dashboard/address/${encodeURIComponent(finalSlug)}`);
+        router.refresh();
+      } catch (err) {
+        console.error('[CreateQrBadge] Make permanent error:', err);
+        toast.error('Network connection issue. Please retry.');
+        isMakingPermanentRef.current = false;
+        setIsMakingPermanent(false);
+      }
+    },
+    [
+      router,
+      storeSlug,
+      setExpiresAt,
+      setIsEphemeral,
+      setIsSaved,
+      setSaveToAccount,
+    ]
+  );
+
+  // Auto-claim and make permanent once upon returning from /login?callbackUrl=...
+  useEffect(() => {
+    if (
+      mounted &&
+      !isLoadingAddress &&
+      addressData &&
+      actionParam === 'make-permanent' &&
+      !autoActionRanRef.current
+    ) {
+      autoActionRanRef.current = true;
+      void executeMakePermanent(addressData.slug || activeSlug);
+    }
+  }, [
+    mounted,
+    isLoadingAddress,
+    addressData,
+    actionParam,
+    activeSlug,
+    executeMakePermanent,
+  ]);
 
   const handleDownloadJpg = async () => {
     if (!canvasRef.current) return;
@@ -406,12 +501,18 @@ function CreateQrBadgeContent() {
           <div className="pt-1">
             <button
               type="button"
-              onClick={() =>
-                router.push(`/dashboard/address/${addressData.id || addressData.slug}`)
-              }
-              className="cursor-pointer inline-flex items-center gap-2 rounded-sm bg-red-600 hover:bg-red-700 text-white px-3.5 py-2 text-xs font-semibold shadow-xs transition-colors"
+              disabled={isMakingPermanent}
+              onClick={() => executeMakePermanent(addressData.slug || activeSlug)}
+              className="cursor-pointer inline-flex items-center gap-2 rounded-sm bg-red-600 hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60 text-white px-3.5 py-2 text-xs font-semibold shadow-xs transition-colors"
             >
-              Change Expiry
+              {isMakingPermanent ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>Saving...</span>
+                </>
+              ) : (
+                <span>Change Expiry</span>
+              )}
             </button>
           </div>
         </div>
@@ -453,12 +554,18 @@ function CreateQrBadgeContent() {
           </div>
           <button
             type="button"
-            onClick={() =>
-              router.push(`/dashboard/address/${addressData.id || addressData.slug}`)
-            }
-            className="cursor-pointer shrink-0 self-start sm:self-auto rounded-sm border border-amber-600/40 bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 text-xs font-semibold shadow-xs transition-colors"
+            disabled={isMakingPermanent}
+            onClick={() => executeMakePermanent(addressData.slug || activeSlug)}
+            className="cursor-pointer shrink-0 self-start sm:self-auto inline-flex items-center gap-1.5 rounded-sm border border-amber-600/40 bg-amber-600 hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-60 text-white px-3 py-1.5 text-xs font-semibold shadow-xs transition-colors"
           >
-            Make Permanent
+            {isMakingPermanent ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <span>Saving...</span>
+              </>
+            ) : (
+              <span>Make Permanent</span>
+            )}
           </button>
         </div>
       )}
