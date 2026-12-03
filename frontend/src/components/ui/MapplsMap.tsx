@@ -2,6 +2,11 @@
 
 import { useEffect, useRef, useState, useId } from 'react';
 import { AlertTriangle } from 'lucide-react';
+import {
+  MAPPLS_REFERRER_POLICY,
+  createMapplsScriptElement,
+  ensureMapplsScriptReferrerPolicy,
+} from '@/lib/mappls/scriptLoader';
 
 export type DirectionProfile = 'driving' | 'biking' | 'walking' | 'trucking';
 
@@ -163,10 +168,11 @@ export function MapplsMap({
     };
 
     if (!script) {
-      script = document.createElement('script');
-      script.id = scriptId;
-      script.src = `https://sdk.mappls.com/map/sdk/web?v=3.0&access_token=${apiKey}`;
-      script.async = true;
+      script = createMapplsScriptElement(document, {
+        id: scriptId,
+        src: `https://sdk.mappls.com/map/sdk/web?v=3.0&access_token=${apiKey}`,
+        referrerPolicy: MAPPLS_REFERRER_POLICY,
+      });
       script.onload = checkSdkReady;
       script.onerror = () => {
         if (interval) clearInterval(interval);
@@ -174,6 +180,7 @@ export function MapplsMap({
       };
       document.head.appendChild(script);
     } else {
+      ensureMapplsScriptReferrerPolicy(script, MAPPLS_REFERRER_POLICY);
       if (window.mappls?.Map) {
         queueMicrotask(() => setIsSdkLoaded(true));
       } else {

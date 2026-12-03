@@ -2,6 +2,11 @@
 
 import { AlertTriangle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import {
+  MAPPLS_REFERRER_POLICY,
+  createMapplsScriptElement,
+  ensureMapplsScriptReferrerPolicy,
+} from '@/lib/mappls/scriptLoader';
 
 export interface RecipientMapProps {
   destination: {
@@ -177,10 +182,11 @@ export function RecipientMapplsMap({
     const scriptId = 'mappls-sdk-web-v3';
     let script = document.getElementById(scriptId) as HTMLScriptElement | null;
     if (!script) {
-      script = document.createElement('script');
-      script.id = scriptId;
-      script.src = `https://sdk.mappls.com/map/sdk/web?v=3.0&access_token=${apiKey}`;
-      script.async = true;
+      script = createMapplsScriptElement(document, {
+        id: scriptId,
+        src: `https://sdk.mappls.com/map/sdk/web?v=3.0&access_token=${apiKey}`,
+        referrerPolicy: MAPPLS_REFERRER_POLICY,
+      });
       script.onload = checkSdkReady;
       script.onerror = (e) => {
         if (interval) clearInterval(interval);
@@ -192,6 +198,7 @@ export function RecipientMapplsMap({
       };
       document.head.appendChild(script);
     } else {
+      ensureMapplsScriptReferrerPolicy(script, MAPPLS_REFERRER_POLICY);
       if (window.mappls?.Map) {
         setIsSdkLoaded(true);
       } else {
@@ -242,10 +249,11 @@ export function RecipientMapplsMap({
       pluginScriptId
     ) as HTMLScriptElement | null;
     if (!pluginScript) {
-      pluginScript = document.createElement('script');
-      pluginScript.id = pluginScriptId;
-      pluginScript.src = `https://sdk.mappls.com/map/sdk/plugins?access_token=${apiKey}&v=3.0&libraries=direction`;
-      pluginScript.async = true;
+      pluginScript = createMapplsScriptElement(document, {
+        id: pluginScriptId,
+        src: `https://sdk.mappls.com/map/sdk/plugins?access_token=${apiKey}&v=3.0&libraries=direction`,
+        referrerPolicy: MAPPLS_REFERRER_POLICY,
+      });
       pluginScript.onload = checkPluginReady;
       pluginScript.onerror = () => {
         if (interval) clearInterval(interval);
@@ -253,6 +261,7 @@ export function RecipientMapplsMap({
       };
       document.head.appendChild(pluginScript);
     } else {
+      ensureMapplsScriptReferrerPolicy(pluginScript, MAPPLS_REFERRER_POLICY);
       if (window.mappls?.direction) {
         setIsPluginLoaded(true);
       } else {
